@@ -10,7 +10,7 @@ name: Deploy Galaxy App
 on:
   push:
     branches: [Galaxy_App]
-    paths: ['app/**', 'Galaxy_App_off/**', '.github/workflows/pages-app.yml']
+    paths: ['app/**', 'Galaxy_App_off/**', 'storyteller/**', '.github/workflows/pages-app.yml']
   schedule:
     - cron: '20 */6 * * *'
   workflow_dispatch:
@@ -43,15 +43,17 @@ jobs:
             echo "gh-pages does not exist yet — run the galaxy's Pages deploy first."
             exit 0
           fi
-          rm -rf site/app site/Galaxy_App_off
+          rm -rf site/app site/Galaxy_App_off site/storyteller
           cp -r src/app site/app
+          # Story teller: scan a card, hear it in Czech
+          if [ -d src/storyteller ]; then cp -r src/storyteller site/storyteller; fi
           # preview copy of the disconnected snapshot, so it can be tried on a
           # real phone before it is published anywhere else
-          [ -d src/Galaxy_App_off ] && cp -r src/Galaxy_App_off site/Galaxy_App_off
+          if [ -d src/Galaxy_App_off ]; then cp -r src/Galaxy_App_off site/Galaxy_App_off; fi
           cd site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app Galaxy_App_off
+          git add app Galaxy_App_off storyteller
           if git diff --cached --quiet; then
             echo "app already up to date on the site"
           else
@@ -62,3 +64,4 @@ jobs:
         run: |
           echo "app      https://smao41-online.github.io/Board-Games/app/"
           echo "snapshot https://smao41-online.github.io/Board-Games/Galaxy_App_off/"
+          echo "story    https://smao41-online.github.io/Board-Games/storyteller/"

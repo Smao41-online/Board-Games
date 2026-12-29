@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vypravěč">
+<meta name="theme-color" content="#120a1e">
+<title>Story teller</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Built for an iPhone SE (375×667) first: every screen fits without scrolling
+   except the story itself, and nothing sits under the home indicator. */
+:root{
+  --bg:#120a1e; --bg2:#1b1030; --card:rgba(255,255,255,.055); --border:rgba(190,160,255,.18);
+  --ink:#f4eeff; --muted:#a79bc4; --gold:#ffcf6e; --rose:#ff8fb1; --mint:#8ce0c0;
+  --violet:#b79bff; --bad:#ff7a90; --r:16px;
+  --safe:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:
+    radial-gradient(1100px 620px at 85% -8%,rgba(183,155,255,.20),transparent 60%),
+    radial-gradient(800px 520px at 5% 105%,rgba(255,143,177,.14),transparent 60%),
+    var(--bg);
+  color:var(--ink); font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  overscroll-behavior-y:none;
+}
+#wrap{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto}
+header{
+  display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;
+  border-bottom:1px solid var(--border);position:relative;z-index:3;background:rgba(18,10,30,.82);
+  backdrop-filter:blur(10px)
+}
+header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px;flex:1}
+header h1 small{display:block;font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.3px}
+.iconbtn{
+  background:var(--card);border:1px solid var(--border);color:var(--ink);border-radius:12px;
+  min-width:38px;height:38px;font-size:16px;display:grid;place-items:center;cursor:pointer;padding:0 10px
+}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px calc(18px + var(--safe))}
+.view{display:none}
+.view.on{display:block}
+h2.sec{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:2px 0 10px}
+.note{color:var(--muted);font-size:13px;line-height:1.65}
+
+/* ---------- voice chooser ---------- */
+.voices{display:grid;gap:10px}
+.voice{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:10px 11px;
+  transition:border-color .15s,background .15s;display:flex;align-items:center;gap:10px
+}
+.voice.on{border-color:var(--gold);background:rgba(255,207,110,.10)}
+.vemoji{font-size:25px;line-height:1;flex-shrink:0}
+.vtext{flex:1;min-width:0}
+.vname{font-weight:700;font-size:15.5px}
+.vblurb{
+  color:var(--muted);font-size:12px;margin-top:1px;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
+}
+.sexrow{display:flex;gap:5px;flex-shrink:0}
+.sex{
+  background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--ink);
+  border-radius:11px;width:44px;height:44px;font-size:17px;font-weight:600;cursor:pointer;
+  display:grid;place-items:center;font-family:inherit
+}
+.sex.on{background:linear-gradient(180deg,rgba(255,207,110,.95),rgba(255,181,94,.95));color:#2a1a00;border-color:transparent}
+.try{
+  background:rgba(255,255,255,.05);border:1px solid var(--border);color:var(--violet);
+  border-radius:11px;width:36px;height:44px;font-size:13px;cursor:pointer;flex-shrink:0;
+  display:grid;place-items:center;font-family:inherit
+}
+.btn{
+  background:var(--card);border:1px solid var(--border);color:var(--ink);border-radius:13px;
+  padding:13px 16px;font-size:15px;font-weight:650;cursor:pointer;font-family:inherit
+}
+.btn.wide{width:100%}
+.btn.primary{background:linear-gradient(180deg,#ffd981,#ffb55e);color:#2a1a00;border-color:transparent}
+.btn.ghost{background:transparent}
+.btn.danger{background:rgba(255,122,144,.12);border-color:rgba(255,122,144,.4);color:#ffc2cc}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.acts{display:flex;gap:9px;margin-top:12px}
+.acts .btn{flex:1}
+
+/* ---------- camera ---------- */
+#camWrap{position:relative;border-radius:var(--r);overflow:hidden;background:#000;aspect-ratio:3/4}
+#cam{width:100%;height:100%;object-fit:cover;display:block}
+.frame{position:absolute;inset:0;pointer-events:none}
+.frame .hole{
+  position:absolute;left:7%;right:7%;top:26%;height:42%;
+  border:2px dashed var(--mint);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.45)
+}
+.frame .hint{
+  position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:12.5px;color:#dfe6ff;
+  text-shadow:0 1px 6px #000
+}
+.frame .lines{position:absolute;left:11%;right:11%;top:32%;height:30%;opacity:.5}
+.frame .lines i{display:block;height:2px;background:var(--mint);margin-bottom:9px;border-radius:2px}
+.frame .lines i:nth-child(4){width:62%}
+
+/* ---------- story ---------- */
+.story{
+  background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));
+  border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:12px
+}
+.story .cl{
+  display:inline;transition:background .2s,color .2s;border-radius:5px;
+  padding:2px 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone
+}
+.story .cl.now{background:rgba(255,207,110,.30);color:#fff}
+.cz{font-size:18.5px;line-height:1.75}
+.orig{font-size:13.5px;color:var(--muted);line-height:1.6}
+details.orig-wrap{margin-bottom:12px}
+details.orig-wrap summary{
+  color:var(--violet);font-size:13px;cursor:pointer;list-style:none;padding:6px 0;font-weight:600
+}
+details.orig-wrap summary::-webkit-details-marker{display:none}
+textarea{
+  width:100%;background:rgba(0,0,0,.28);border:1px solid var(--border);color:var(--ink);
+  border-radius:12px;padding:11px;font:15px/1.55 inherit;min-height:120px;resize:vertical
+}
+.player{
+  position:sticky;bottom:-1px;display:flex;gap:8px;padding:10px 0;margin:0 -2px;
+  background:var(--bg);box-shadow:0 -10px 18px 8px var(--bg)
+}
+.player .btn{flex:1;white-space:nowrap;padding-left:8px;padding-right:8px}
+.player .btn.big{flex:2.2}
+.badge{
+  display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.06);
+  border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:11.5px;color:var(--muted);
+  margin:0 5px 7px 0;line-height:1.4
+}
+.warn{
+  background:rgba(255,207,110,.10);border:1px solid rgba(255,207,110,.34);color:#ffe3ab;
+  border-radius:12px;padding:11px 12px;font-size:13.5px;line-height:1.6
+}
+.warn.bad{background:rgba(255,122,144,.10);border-color:rgba(255,122,144,.4);color:#ffc2cc}
+.warn.ok{background:rgba(140,224,192,.10);border-color:rgba(140,224,192,.4);color:#bff3e0}
+.rowlist{display:grid;gap:8px}
+.rowbtn{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;
+  background:var(--card);border:1px solid var(--border);color:var(--ink);border-radius:12px;
+  padding:11px 12px;font-size:14px;cursor:pointer;font-family:inherit;width:100%
+}
+.rowbtn b{font-weight:650;display:block;font-size:14px}
+.rowbtn span{color:var(--muted);font-size:12px;text-align:right;flex-shrink:0}
+.sp{
+  display:inline-block;width:13px;height:13px;border:2px solid var(--muted);border-top-color:var(--gold);
+  border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:7px
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.sp{animation:none}}
+nav{
+  display:flex;border-top:1px solid var(--border);background:rgba(18,10,30,.92);
+  backdrop-filter:blur(10px);padding-bottom:var(--safe)
+}
+nav button{
+  flex:1;background:none;border:none;color:var(--muted);font:600 11px/1.3 inherit;padding:9px 0 7px;
+  cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px
+}
+nav button i{font-style:normal;font-size:19px}
+nav button.on{color:var(--gold)}
+.toast{
+  position:fixed;left:50%;bottom:calc(74px + var(--safe));transform:translate(-50%,16px);
+  background:#241538;border:1px solid var(--border);color:var(--ink);padding:10px 15px;border-radius:999px;
+  font-size:13.5px;opacity:0;pointer-events:none;transition:.22s;z-index:9;max-width:90vw;text-align:center
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <span style="font-size:22px">📖</span>
+    <h1>Story teller<small id="hsub">hlas → karta → příběh</small></h1>
+    <button class="iconbtn" id="btnHelp" aria-label="Help">ⓘ</button>
+  </header>
+
+  <main>
+    <!-- ---------- 1. the voice ---------- -->
+    <section class="view on" id="vVoice">
+      <h2 class="sec">1 · Kdo to přečte?</h2>
+      <div class="voices" id="voiceList"></div>
+      <div class="acts">
+        <button class="btn primary wide" id="toScan">📷 Naskenovat kartu →</button>
+      </div>
+      <div class="acts" style="margin-top:9px">
+        <button class="btn ghost wide" id="toType">⌨️ Radši text napíšu</button>
+      </div>
+      <div class="note" id="voiceNote" style="margin-top:14px"></div>
+    </section>
+
+    <!-- ---------- 2. the card ---------- -->
+    <section class="view" id="vScan">
+      <h2 class="sec">2 · Text na kartě</h2>
+      <div id="camWrap">
+        <video id="cam" playsinline muted autoplay></video>
+        <div class="frame">
+          <div class="hole"></div>
+          <div class="lines"><i></i><i></i><i></i><i></i></div>
+          <div class="hint">Vyplň rámeček textem pravidel · drž telefon klidně</div>
+        </div>
+      </div>
+      <div class="acts">
+        <button class="btn primary big" id="btnShoot" style="flex:2">📖 Přečti tento text</button>
+        <button class="btn ghost" id="btnCamOff">Zpět</button>
+      </div>
+      <div id="scanMsg" style="margin-top:12px"></div>
+    </section>
+
+    <!-- ---------- 3. check and fix ---------- -->
+    <section class="view" id="vEdit">
+      <h2 class="sec">3 · Zkontroluj text</h2>
+      <div class="note" style="margin-bottom:9px">Čtečka se občas sekne. Oprav překlepy, ať překlad dává smysl.</div>
+      <textarea id="srcText" spellcheck="false"></textarea>
+      <div class="acts">
+        <button class="btn primary big" id="btnTranslate" style="flex:2">🇨🇿 Přelož a čti</button>
+        <button class="btn ghost" id="btnReshoot">Znovu</button>
+      </div>
+      <div id="trMsg" style="margin-top:12px"></div>
+    </section>
+
+    <!-- ---------- 4. the story ---------- -->
+    <section class="view" id="vStory">
+      <h2 class="sec" id="storyHead">4 · Příběh</h2>
+      <div id="voiceBadge"></div>
+      <div class="story cz" id="czBox"></div>
+      <details class="orig-wrap" id="origWrap">
+        <summary>Původní text ▾</summary>
+        <div class="story orig" id="origBox"></div>
+      </details>
+      <div class="player">
+        <button class="btn primary big" id="btnPlay">▶︎ Číst</button>
+        <button class="btn" id="btnPause">⏸</button>
+        <button class="btn danger" id="btnStop">⏹</button>
+      </div>
+      <div class="acts" style="margin-top:4px">
+        <button class="btn ghost" id="btnAnother">📷 Další karta</button>
+        <button class="btn ghost" id="btnVoice2">🎭 Jiný hlas</button>
+      </div>
+    </section>
+
+    <!-- ---------- history ---------- -->
+    <section class="view" id="vHist">
+      <h2 class="sec">Poslední karty</h2>
+      <div class="note" style="margin-bottom:10px">Uložené na telefonu i s překladem — přečtou se znovu i bez signálu.</div>
+      <div class="rowlist" id="histList"></div>
+      <div class="acts"><button class="btn danger wide" id="histClear">Smazat historii</button></div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="on" data-v="vVoice"><i>🎭</i>Hlas</button>
+    <button data-v="vScan"><i>📷</i>Karta</button>
+    <button data-v="vStory"><i>📖</i>Příběh</button>
+    <button data-v="vHist"><i>🕘</i>Historie</button>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ======================================================================
+   Story teller — scan a rules card, put it in Czech, read it out loud.
+
+   Three pieces, each able to fail on its own without taking the app down:
+     · the camera + Tesseract        → text            (needs one 4 MB download, once)
+     · a chain of free translators   → Czech           (needs a connection)
+     · the phone's own speech engine → the voice        (works offline)
+   Every step can also be done by hand, because OCR on a busy card is never
+   certain and a game night will not wait for a retry.
+   ====================================================================== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v;}catch(e){return d;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const LS_VOICE='st.voice.v1', LS_TR='st.tr.v1', LS_HIST='st.hist.v1', LS_SRC='st.srclang.v1';
+
+function toast(m,ms){const t=$('toast');t.textContent=m;t.classList.add('show');
+  clearTimeout(t._k);t._k=setTimeout(()=>t.classList.remove('show'),ms||2600);}
+
+/* ===================== the voices =====================
+   The Web Speech API gives one knob each for rate, pitch and volume, and no
+   way to mark a word as stressed. A "character" is therefore built out of
+   three things: which Czech voice is used, how that voice is set, and — most
+   of what the ear actually hears — how the text is cut into pieces and how
+   long the silences between them are. A dramatic reader is mostly pauses. */
+const CHARACTERS={
+  drama:{
+    icon:'🎭', name:'Dramatický', blurb:'pomalu, temně, s pauzami',
+    rate:.80, pitch:1.00, gap:560, comma:260, wobble:.05, endSlow:.86,
+    sample:'Ticho padlo na stůl. A pak… se otevřely dveře.'
+  },
+  funny:{
+    icon:'🤪', name:'Vtipný', blurb:'rychle a ztřeštěně',
+    rate:1.22, pitch:1.45, gap:120, comma:60, wobble:.20, endSlow:1,
+    sample:'No nazdar! Tahle karta ti právě sebrala všechny peníze. Smůla!'
+  },
+  fairy:{
+    icon:'🧚', name:'Pohádkový', blurb:'klidně, jako před spaním',
+    rate:.92, pitch:1.14, gap:380, comma:170, wobble:.06, endSlow:.90,
+    sample:'Za devatero horami a devatero řekami bylo jedno království.'
+  }
+};
+/* One setting per character, then the sex on top of it. A phone that really
+   has a voice of that sex needs almost no help; where one is missing the
+   pitch does the work, and the app says on screen that it is doing so. */
+function voiceSetting(key,sex,p){
+  const c=CHARACTERS[key];
+  let rate=c.rate, pitch=c.pitch;
+  if(sex==='m'){ if(p.realMale){pitch*=.93;rate*=.97;} else {pitch*=.58;rate*=.96;} }
+  else { if(!p.realFemale&&p.voice)pitch*=1.16; }
+  return {rate:rate,pitch:pitch};
+}
+/* Apple ships one Czech voice, Zuzana, and she is female. Android and desktop
+   Chrome sometimes have more. Match by name where we can; where a phone has no
+   voice of the asked-for sex, use the one it has and move the pitch — and say
+   so on screen rather than pretending it is a different person. */
+const MALE_HINT=/(luk[áa][šs]|petr|jan\b|tom[áa][šs]|martin|josef|ond[řr]ej|male|mu[žz])/i;
+const FEMALE_HINT=/(zuzana|iveta|eli[šs]ka|lenka|tereza|kl[áa]ra|female|[žz]ena)/i;
+
+let voices=[];
+function loadVoices(){
+  try{ voices=speechSynthesis.getVoices()||[]; }catch(e){ voices=[]; }
+  return voices;
+}
+const czVoices=()=>voices.filter(v=>/^cs(-|_|$)/i.test(v.lang||''));
+
+function pickVoice(sex){
+  const cs=czVoices();
+  if(!cs.length){
+    const any=voices.find(v=>v.default)||voices[0]||null;
+    return {voice:any,czech:false,realMale:false,realFemale:false,
+            why:any?('žádný český hlas — čte '+any.name):'žádný hlas v telefonu'};
+  }
+  const want=sex==='m'?MALE_HINT:FEMALE_HINT;
+  const named=cs.find(v=>want.test(v.name||''));
+  if(named)return {voice:named,czech:true,realMale:sex==='m',realFemale:sex==='f',why:named.name};
+  const base=cs.find(v=>v.localService)||cs[0];
+  return {voice:base,czech:true,
+          realMale:false, realFemale:FEMALE_HINT.test(base.name||''),
+          why:base.name+(sex==='m'?' · snížený tón':'')};
+}
+
+let chosen=lsGet(LS_VOICE,null);         /* {key:'drama',sex:'f'} */
+function buildVoiceList(){
+  $('voiceList').innerHTML=Object.entries(CHARACTERS).map(([k,c])=>`
+    <div class="voice${chosen&&chosen.key===k?' on':''}" data-k="${k}">
+      <span class="vemoji">${c.icon}</span>
+      <div class="vtext">
+        <div class="vname">${esc(c.name)}</div>
+        <div class="vblurb">${esc(c.blurb)}</div>
+      </div>
+      <div class="sexrow">
+        <button class="sex${chosen&&chosen.key===k&&chosen.sex==='f'?' on':''}" data-k="${k}" data-sex="f"
+          aria-label="${esc(c.name)} ženský">♀</button>
+        <button class="sex${chosen&&chosen.key===k&&chosen.sex==='m'?' on':''}" data-k="${k}" data-sex="m"
+          aria-label="${esc(c.name)} mužský">♂</button>
+      </div>
+      <button class="try" data-try="${k}" aria-label="Ukázka">▶︎</button>
+    </div>`).join('');
+  const cs=czVoices();
+  $('voiceNote').innerHTML=cs.length
+    ? `Hlasy v tomto telefonu: <b>${esc(cs.map(v=>v.name).join(', '))}</b>.`
+      +(cs.some(v=>MALE_HINT.test(v.name))?'':' Mužská varianta se udělá snížením tónu — iPhone český mužský hlas nemá.')
+    : 'Zatím nevidím žádný český hlas. V iPhonu: <b>Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština</b> a stáhnout Zuzanu.';
+  $('toScan').disabled=!chosen;
+  $('toType').disabled=!chosen;
+}
+$('voiceList').addEventListener('click',e=>{
+  const t=e.target.closest('[data-try]');
+  if(t){ const k=t.dataset.try; const sex=(chosen&&chosen.key===k?chosen.sex:null)||'f';
+         speakText(CHARACTERS[k].sample,{key:k,sex},null); return; }
+  const s=e.target.closest('.sex');
+  if(s){ chosen={key:s.dataset.k,sex:s.dataset.sex}; lsSet(LS_VOICE,chosen); buildVoiceList();
+         const p=pickVoice(chosen.sex);
+         toast(CHARACTERS[chosen.key].icon+' '+CHARACTERS[chosen.key].name+' · '+(p.why||''),3200);
+         speakText(CHARACTERS[chosen.key].sample,chosen,null); return; }
+  const v=e.target.closest('.voice');
+  if(v){ chosen={key:v.dataset.k,sex:(chosen&&chosen.key===v.dataset.k?chosen.sex:'f')};
+         lsSet(LS_VOICE,chosen); buildVoiceList(); }
+});
+
+/* ===================== cutting text for the ear =====================
+   Safari stalls on long utterances and gives no word-level events, so the
+   text is cut into clauses: it reads better, it lets the screen follow along,
+   and it is what makes the three characters sound different. Written without
+   regex look-behind, which an iPhone SE on iOS 15 does not have. */
+function clauses(text){
+  const s=String(text||'').replace(/\s+/g,' ').trim();
+  const out=[]; let buf='';
+  for(let i=0;i<s.length;i++){
+    const ch=s[i]; buf+=ch;
+    const hard='.!?…:;'.indexOf(ch)>=0;
+    const soft=(ch===','||ch==='—'||ch==='–')&&buf.length>55;
+    const next=s[i+1];
+    if((hard||soft)&&(next===undefined||next===' ')){
+      if(buf.trim().length>1){out.push({t:buf.trim(),soft:!hard});buf='';}
+    }
+    if(buf.length>170&&ch===' '){ out.push({t:buf.trim(),soft:true}); buf=''; }
+  }
+  if(buf.trim())out.push({t:buf.trim(),soft:false});
+  return out.length?out:[{t:s,soft:false}];
+}
+
+/* ===================== speaking ===================== */
+let speaking=false, paused=false, queue=[], qi=0, onDone=null;
+function stopSpeech(){
+  speaking=false; paused=false; queue=[]; qi=0;
+  try{ speechSynthesis.cancel(); }catch(e){}
+  document.querySelectorAll('.cl.now').forEach(n=>n.classList.remove('now'));
+  $('btnPause').textContent='⏸';
+}
+function speakText(text,who,hostId){
+  stopSpeech();
+  if(!('speechSynthesis' in window)){toast('Tento prohlížeč neumí mluvit');return;}
+  if(!voices.length)loadVoices();
+  const c=CHARACTERS[who.key], p=pickVoice(who.sex), set=voiceSetting(who.key,who.sex,p);
+  queue=clauses(text).map((cl,i,arr)=>{
+    const u=new SpeechSynthesisUtterance(cl.t);
+    if(p.voice)u.voice=p.voice;
+    u.lang=(p.voice&&p.voice.lang)||'cs-CZ';
+    const last=i===arr.length-1;
+    const wob=1+(Math.random()*2-1)*c.wobble;
+    u.pitch=Math.max(.1,Math.min(2,set.pitch*wob));
+    u.rate=Math.max(.1,Math.min(10,set.rate*(last?c.endSlow:1)));
+    u.volume=1;
+    return {u,gap:cl.soft?c.comma:(last?0:c.gap),i};
+  });
+  speaking=true; qi=0; $('btnPause').textContent='⏸';
+  runQueue(hostId);
+}
+function runQueue(hostId){
+  if(!speaking)return;
+  if(qi>=queue.length){ speaking=false; if(onDone)onDone(); return; }
+  const step=queue[qi];
+  if(hostId){
+    document.querySelectorAll('#'+hostId+' .cl').forEach(n=>n.classList.remove('now'));
+    const el=document.querySelector('#'+hostId+' .cl[data-i="'+step.i+'"]');
+    if(el){ el.classList.add('now');
+      const r=el.getBoundingClientRect();
+      if(r.top<80||r.bottom>innerHeight-150)el.scrollIntoView({block:'center',behavior:'smooth'});
+    }
+  }
+  step.u.onend=()=>{ qi++; if(!speaking)return; setTimeout(()=>runQueue(hostId),step.gap); };
+  /* An error on one clause must not silence the rest of the card. */
+  step.u.onerror=()=>{ qi++; if(speaking)setTimeout(()=>runQueue(hostId),80); };
+  try{ speechSynthesis.speak(step.u); }
+  catch(e){ qi++; setTimeout(()=>runQueue(hostId),80); }
+}
+
+/* ===================== the camera ===================== */
+let stream=null;
+async function startCam(){
+  stopCam();
+  $('scanMsg').innerHTML='';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    $('scanMsg').innerHTML='<div class="warn bad">Kamera tu není k dispozici. Otevři aplikaci přes <b>https</b>, nebo text napiš ručně.</div>';
+    return;
+  }
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+    const v=$('cam'); v.srcObject=stream; await v.play().catch(()=>{});
+  }catch(e){
+    $('scanMsg').innerHTML='<div class="warn bad">Kameru se nepodařilo zapnout ('+esc(e.name||'chyba')
+      +'). Povol přístup ke kameře v Nastavení, nebo text napiš ručně.</div>';
+  }
+}
+function stopCam(){
+  if(stream){ stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}}); stream=null; }
+  const v=$('cam'); if(v)v.srcObject=null;
+}
+
+/* ===================== reading the card =====================
+   Rules text is small and dense, the opposite of a game's title: upscale it,
+   stretch the contrast gently and leave the thresholding to Tesseract, which
+   does better on grey than on anything we binarise by hand. */
+let tess=null, tessLang=null;
+const SRC_LANGS={eng:'angličtina',deu:'němčina',fra:'francouzština',pol:'polština'};
+let srcLang=lsGet(LS_SRC,'eng');
+
+function framedCanvas(){
+  const v=$('cam'), vw=v.videoWidth, vh=v.videoHeight;
+  if(!vw||!vh)return null;
+  /* the dashed window in the overlay, in video pixels */
+  const box=$('camWrap').getBoundingClientRect(), hole=document.querySelector('.hole').getBoundingClientRect();
+  const scale=Math.max(vw/box.width,vh/box.height);              /* object-fit: cover */
+  const offX=(vw-box.width*scale)/2, offY=(vh-box.height*scale)/2;
+  const sx=offX+(hole.left-box.left)*scale, sy=offY+(hole.top-box.top)*scale;
+  const sw=hole.width*scale, sh=hole.height*scale;
+  const up=Math.min(2.2,Math.max(1,1700/sw));                     /* small print needs pixels */
+  const c=document.createElement('canvas');
+  c.width=Math.round(sw*up); c.height=Math.round(sh*up);
+  const x=c.getContext('2d',{willReadFrequently:true});
+  x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
+  x.drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
+  const im=x.getImageData(0,0,c.width,c.height), px=im.data;
+  let lo=255,hi=0;
+  for(let i=0;i<px.length;i+=4){
+    const g=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+    px[i]=px[i+1]=px[i+2]=g; if(g<lo)lo=g; if(g>hi)hi=g;
+  }
+  const span=Math.max(40,hi-lo);
+  for(let i=0;i<px.length;i+=4){
+    const g=Math.max(0,Math.min(255,(px[i]-lo)*(255/span)));
+    px[i]=px[i+1]=px[i+2]=g;
+  }
+  x.putImageData(im,0,0);
+  return c;
+}
+/* Tesseract's own slips, as they show up on cards: the glyphs it confuses and
+   the hyphen a card uses to break a word across lines. */
+function tidy(t){
+  return String(t||'')
+    .replace(/-\s*\n\s*/g,'')               /* word split across lines */
+    .replace(/\u00ad/g,'')
+    .replace(/\n{2,}/g,'\n')
+    .replace(/\n/g,' ')
+    .replace(/\|/g,'I')
+    .replace(/([a-zá-ž])0([a-zá-ž])/g,'$1o$2')
+    .replace(/\s+([,.;:!?])/g,'$1')
+    .replace(/\s{2,}/g,' ')
+    .trim();
+}
+async function readCard(){
+  const c=framedCanvas();
+  if(!c){ toast('Kamera ještě nenaběhla'); return; }
+  stopCam();
+  $('scanMsg').innerHTML='<div class="note"><span class="sp"></span>Čtu text z karty…<br>'
+    +'Čtečka se stahuje jen poprvé (pár MB) a pak zůstane v telefonu.</div>';
+  try{
+    if(!tess||tessLang!==srcLang){
+      if(!window.Tesseract){
+        await new Promise((res,rej)=>{
+          const sc=document.createElement('script');
+          sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+          sc.onload=res; sc.onerror=()=>rej(new Error('stahování selhalo'));
+          document.head.appendChild(sc);
+        });
+      }
+      if(tess){try{await tess.terminate();}catch(e){}}
+      tess=await Tesseract.createWorker(srcLang); tessLang=srcLang;
+    }
+    const {data}=await tess.recognize(c);
+    const text=tidy(data.text);
+    const letters=(text.match(/[A-Za-zÀ-ž]/g)||[]).length;
+    if(letters<12){
+      $('scanMsg').innerHTML='<div class="warn bad">V rámečku nebyl čitelný text.</div>'
+        +'<div class="note" style="margin-top:8px">Víc světla, telefon blíž, a ať je v rámečku jen text — ne obrázek. '
+        +'Vyfocený text z displeje nebo lesklé karty se čte špatně.</div>'
+        +'<div class="acts"><button class="btn wide" id="againCam">📷 Zkusit znovu</button>'
+        +'<button class="btn ghost wide" id="againType">⌨️ Napsat ručně</button></div>';
+      $('againCam').onclick=()=>{showView('vScan');startCam();};
+      $('againType').onclick=()=>openEdit('');
+      return;
+    }
+    openEdit(text);
+  }catch(e){
+    $('scanMsg').innerHTML='<div class="warn bad">Čtečku textu se nepodařilo načíst ('+esc(e.message||'chyba')
+      +'). Bez signálu to napoprvé nejde — text zatím napiš ručně.</div>'
+      +'<div class="acts"><button class="btn wide" id="againType2">⌨️ Napsat ručně</button></div>';
+    const b=$('againType2'); if(b)b.onclick=()=>openEdit('');
+  }
+}
+function openEdit(text){
+  showView('vEdit');
+  $('srcText').value=text||'';
+  $('trMsg').innerHTML='<div class="note">Jazyk karty: <b>'+esc(SRC_LANGS[srcLang]||srcLang)+'</b> '
+    +'<button class="try" id="chgLang" style="padding:0 0 0 6px">změnit</button></div>';
+  $('chgLang').onclick=()=>{
+    const keys=Object.keys(SRC_LANGS);
+    srcLang=keys[(keys.indexOf(srcLang)+1)%keys.length];
+    lsSet(LS_SRC,srcLang); openEdit($('srcText').value);
+  };
+  if(!text)setTimeout(()=>$('srcText').focus(),120);
+}
+
+/* ===================== translation =====================
+   Three free services, tried in turn, none of which needs a key — and a relay
+   for the one that sends no CORS headers. Long text is cut into pieces at
+   sentence boundaries because every one of them has a length limit. Whatever
+   comes back is kept on the phone, so a card read twice costs nothing. */
+const RELAYS=[
+  u=>u,
+  u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+  u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)
+];
+function withTimeout(ms){
+  const a=new AbortController(); const k=setTimeout(()=>a.abort(),ms);
+  return {signal:a.signal,done:()=>clearTimeout(k)};
+}
+async function getJson(url,ms){
+  const t=withTimeout(ms||12000);
+  try{ const r=await fetch(url,{signal:t.signal}); if(!r.ok)throw new Error('HTTP '+r.status);
+       return await r.json(); }
+  finally{ t.done(); }
+}
+async function getText(url,ms){
+  const t=withTimeout(ms||12000);
+  try{ const r=await fetch(url,{signal:t.signal}); if(!r.ok)throw new Error('HTTP '+r.status);
+       return await r.text(); }
+  finally{ t.done(); }
+}
+const ISO2={eng:'en',deu:'de',fra:'fr',pol:'pl'};
+const TRANSLATORS=[
+  {name:'MyMemory', limit:450, run:async(piece,src)=>{
+    const j=await getJson('https://api.mymemory.translated.net/get?q='+encodeURIComponent(piece)
+      +'&langpair='+ISO2[src]+'|cs');
+    const t=j&&j.responseData&&j.responseData.translatedText;
+    if(!t||/MYMEMORY WARNING|INVALID|SELECT TWO DISTINCT/i.test(t))throw new Error('odmítnuto');
+    return t;
+  }},
+  {name:'Lingva', limit:900, run:async(piece,src)=>{
+    const j=await getJson('https://lingva.ml/api/v1/'+ISO2[src]+'/cs/'+encodeURIComponent(piece));
+    if(!j||!j.translation)throw new Error('prázdné');
+    return j.translation;
+  }},
+  {name:'Google', limit:1200, run:async(piece,src)=>{
+    const url='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+ISO2[src]
+      +'&tl=cs&dt=t&q='+encodeURIComponent(piece);
+    let last=null;
+    for(const relay of RELAYS){
+      try{
+        const raw=await getText(relay(url),12000);
+        const j=JSON.parse(raw);
+        const t=(j[0]||[]).map(x=>x[0]).join('');
+        if(t)return t;
+        throw new Error('prázdné');
+      }catch(e){ last=e; }
+    }
+    throw last||new Error('nedostupné');
+  }}
+];
+function pieces(text,limit){
+  const out=[]; let buf='';
+  for(const cl of clauses(text)){
+    if((buf+' '+cl.t).trim().length>limit&&buf){ out.push(buf.trim()); buf=cl.t; }
+    else buf=(buf?buf+' ':'')+cl.t;
+  }
+  if(buf.trim())out.push(buf.trim());
+  return out;
+}
+function trKey(src,text){
+  let h=5381; const s=src+'|'+text;
+  for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;
+  return src+'_'+h.toString(36)+'_'+s.length;
+}
+async function translate(text,src,say){
+  const cache=lsGet(LS_TR,{}), key=trKey(src,text);
+  if(cache[key])return {cs:cache[key],via:'uloženo v telefonu'};
+  if(!navigator.onLine)throw new Error('offline');
+  let lastErr=null;
+  for(const tr of TRANSLATORS){
+    try{
+      const parts=pieces(text,tr.limit), got=[];
+      for(let i=0;i<parts.length;i++){
+        if(say)say('Překládám přes '+tr.name+(parts.length>1?' · '+(i+1)+'/'+parts.length:'')+'…');
+        got.push(await tr.run(parts[i],src));
+      }
+      const cs=got.join(' ').replace(/\s{2,}/g,' ').trim();
+      if(!cs)throw new Error('prázdné');
+      cache[key]=cs;
+      const keys=Object.keys(cache);
+      if(keys.length>250)for(const k of keys.slice(0,keys.length-250))delete cache[k];
+      lsSet(LS_TR,cache);
+      return {cs,via:tr.name};
+    }catch(e){ lastErr=e; }
+  }
+  throw lastErr||new Error('žádný překladač neodpověděl');
+}
+
+/* ===================== the story screen ===================== */
+let current=null;        /* {src,cs,lang,via} */
+function renderStory(){
+  if(!current)return;
+  const c=CHARACTERS[chosen.key], p=pickVoice(chosen.sex);
+  $('voiceBadge').innerHTML=
+    `<span class="badge">${c.icon} ${esc(c.name)} · ${chosen.sex==='f'?'♀':'♂'}</span>`
+    +`<span class="badge" style="max-width:100%">${esc(p.why||'hlas telefonu')}</span>`
+    +(current.via?`<span class="badge">🌐 ${esc(current.via)}</span>`:'');
+  $('czBox').innerHTML=clauses(current.cs).map((cl,i)=>
+    `<span class="cl" data-i="${i}">${esc(cl.t)}</span> `).join('');
+  $('origBox').textContent=current.src;
+  showView('vStory');
+}
+function playCurrent(){
+  if(!current)return;
+  speakText(current.cs,chosen,'czBox');
+  onDone=()=>{document.querySelectorAll('#czBox .cl.now').forEach(n=>n.classList.remove('now'));};
+}
+$('btnPlay').onclick=playCurrent;
+$('btnStop').onclick=()=>{stopSpeech();};
+$('btnPause').onclick=()=>{
+  if(!speaking)return;
+  try{
+    if(paused){speechSynthesis.resume();paused=false;$('btnPause').textContent='⏸';}
+    else{speechSynthesis.pause();paused=true;$('btnPause').textContent='▶︎';}
+  }catch(e){}
+};
+$('btnAnother').onclick=()=>{stopSpeech();showView('vScan');startCam();};
+$('btnVoice2').onclick=()=>{stopSpeech();showView('vVoice');};
+
+$('btnTranslate').onclick=async()=>{
+  const text=$('srcText').value.trim();
+  if(text.length<3){toast('Napiš nebo naskenuj nějaký text');return;}
+  const say=m=>{$('trMsg').innerHTML='<div class="note"><span class="sp"></span>'+esc(m)+'</div>';};
+  say('Překládám…');
+  $('btnTranslate').disabled=true;
+  try{
+    const {cs,via}=await translate(text,srcLang,say);
+    current={src:text,cs:cs,lang:srcLang,via:via};
+    remember(current);
+    $('trMsg').innerHTML='';
+    renderStory();
+    playCurrent();                                   /* the tap that started this is the gesture iOS wants */
+  }catch(e){
+    const off=!navigator.onLine||String(e.message)==='offline';
+    $('trMsg').innerHTML='<div class="warn bad">'+(off
+        ?'Překlad potřebuje připojení — a tahle karta ještě uložená není.'
+        :'Žádný překladač teď neodpovídá.')+'</div>'
+      +'<div class="acts"><button class="btn wide" id="trRetry">Zkusit znovu</button>'
+      +'<button class="btn ghost wide" id="trRaw">📖 Číst v originále</button></div>';
+    $('trRetry').onclick=()=>$('btnTranslate').click();
+    $('trRaw').onclick=()=>{
+      current={src:text,cs:text,lang:srcLang,via:'bez překladu'};
+      renderStory(); playCurrent();
+    };
+  }finally{ $('btnTranslate').disabled=false; }
+};
+
+/* ===================== history ===================== */
+function remember(c){
+  const h=lsGet(LS_HIST,[]);
+  const title=c.cs.replace(/\s+/g,' ').slice(0,48);
+  h.unshift({t:title,src:c.src,cs:c.cs,lang:c.lang,via:c.via,when:Date.now()});
+  lsSet(LS_HIST,h.slice(0,30));
+}
+function buildHist(){
+  const h=lsGet(LS_HIST,[]);
+  $('histList').innerHTML=h.length?h.map((x,i)=>
+    `<button class="rowbtn" data-i="${i}"><b>${esc(x.t)}${x.cs.length>48?'…':''}</b>
+      <span>${new Date(x.when).toLocaleDateString('cs-CZ')}<br>${esc(x.via||'')}</span></button>`).join('')
+    :'<div class="note">Zatím nic. Naskenuj první kartu.</div>';
+}
+$('histList').addEventListener('click',e=>{
+  const b=e.target.closest('.rowbtn'); if(!b)return;
+  const x=lsGet(LS_HIST,[])[+b.dataset.i]; if(!x)return;
+  current={src:x.src,cs:x.cs,lang:x.lang,via:x.via}; renderStory(); playCurrent();
+});
+$('histClear').onclick=()=>{ if(confirm('Smazat historii karet?')){lsSet(LS_HIST,[]);buildHist();toast('Smazáno');} };
+
+/* ===================== navigation ===================== */
+function showView(id){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===id));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
+  if(id!=='vScan')stopCam();
+  if(id==='vVoice'){loadVoices();buildVoiceList();}
+  if(id==='vHist')buildHist();
+  document.querySelector('main').scrollTop=0;
+}
+document.querySelector('nav').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  const v=b.dataset.v;
+  if(v==='vScan'){ if(!chosen){showView('vVoice');toast('Nejdřív vyber hlas 🎭');return;} showView('vScan'); startCam(); return; }
+  if(v==='vStory'&&!current){ showView('vVoice'); toast('Zatím není co číst'); return; }
+  showView(v);
+});
+$('toScan').onclick=()=>{showView('vScan');startCam();};
+$('toType').onclick=()=>openEdit('');
+$('btnShoot').onclick=readCard;
+$('btnCamOff').onclick=()=>{stopCam();showView('vVoice');};
+$('btnReshoot').onclick=()=>{showView('vScan');startCam();};
+$('btnHelp').onclick=showHelp;
+
+function showHelp(){
+  const cs=czVoices(), standalone=window.navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  showView('vVoice');
+  $('voiceNote').innerHTML=`
+    <div class="warn" style="margin-bottom:10px">
+      <b>Jak to funguje</b><br>
+      1 · vyber hlas &nbsp; 2 · namiř kamerou na text pravidel &nbsp; 3 · zkontroluj přepis &nbsp; 4 · poslouchej.
+    </div>
+    <div class="note">
+      <b>Nic není slyšet?</b> Zkontroluj boční přepínač zvonění — iPhone umlčí i předčítání.<br>
+      <b>Hlasy v telefonu:</b> ${cs.length?esc(cs.map(v=>v.name).join(', ')):'žádný český — stáhni ho v Nastavení → Přístupnost → Mluvený obsah → Hlasy'}<br>
+      <b>Čtení textu</b> si poprvé stáhne pár MB a pak funguje i bez signálu. <b>Překlad</b> připojení potřebuje vždy; už přeložené karty najdeš v Historii.<br>
+      ${standalone?'<b>Nainstalováno</b> — běží z plochy.':'<b>Přidej si to na plochu:</b> v Safari tlačítko Sdílet → Přidat na plochu.'}
+    </div>`;
+}
+
+/* ===================== boot ===================== */
+if('speechSynthesis' in window){
+  loadVoices();
+  speechSynthesis.onvoiceschanged=()=>{loadVoices();if($('vVoice').classList.contains('on'))buildVoiceList();};
+}
+if('serviceWorker' in navigator)
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+addEventListener('pagehide',()=>{stopSpeech();stopCam();});
+buildVoiceList();
+</script>
+</body>
+</html>
