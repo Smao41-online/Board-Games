@@ -1,18 +1,24 @@
 name: Deploy Galaxy App
 
-# Publishes app/ (and the vendored scanner + icons) into the existing gh-pages
-# site, WITHOUT touching the PC galaxy's own deploy. It copies the folder in
-# rather than rebuilding the site, so the two branches never fight.
+# Publishes app/ and Galaxy_App_off/ into the existing gh-pages site, WITHOUT
+# touching the PC galaxy's own deploy or Story teller. It copies the folders in
+# rather than rebuilding the site, so the branches never fight.
 #
-# The PC galaxy's pages.yml rebuilds gh-pages from scratch on its own pushes,
-# which removes app/ again — so this also runs on a schedule to put it back.
+# Story teller used to be deployed from here too. It has its own branch now
+# (Story_Teller, pages-story.yml) — so nothing here may touch site/storyteller,
+# or an app deploy would delete a different app.
+#
+# The PC galaxy's pages.yml rebuilds gh-pages from scratch with an orphan
+# checkout and a force push, which deletes app/ again. The schedule below does
+# NOT put it back: schedules are only ever read from the DEFAULT branch, and
+# this file is not on it, so the cron has never once fired — every run of this
+# workflow has been a push. pages-restore.yml, which does live on the default
+# branch, is what restores the apps.
 
 on:
   push:
     branches: [Galaxy_App]
-    paths: ['app/**', 'Galaxy_App_off/**', 'storyteller/**', '.github/workflows/pages-app.yml']
-  schedule:
-    - cron: '20 */6 * * *'
+    paths: ['app/**', 'Galaxy_App_off/**', '.github/workflows/pages-app.yml']
   workflow_dispatch:
 
 permissions:
@@ -43,28 +49,27 @@ jobs:
             echo "gh-pages does not exist yet — run the galaxy's Pages deploy first."
             exit 0
           fi
-          rm -rf site/app site/Galaxy_App_off site/storyteller
+          rm -rf site/app site/Galaxy_App_off
           cp -r src/app site/app
-          # Story teller: scan a card, hear it in Czech
-          if [ -d src/storyteller ]; then
-            cp -r src/storyteller site/storyteller
-            rm -rf site/storyteller/worker   # deployed to Cloudflare, not served here
-          fi
           # preview copy of the disconnected snapshot, so it can be tried on a
           # real phone before it is published anywhere else
           if [ -d src/Galaxy_App_off ]; then cp -r src/Galaxy_App_off site/Galaxy_App_off; fi
           cd site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app Galaxy_App_off storyteller
+          git add app Galaxy_App_off
           if git diff --cached --quiet; then
             echo "app already up to date on the site"
-          else
-            git commit -m "Publish Galaxy App"
-            git push
+            exit 0
           fi
+          git commit -m "Publish Galaxy App"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            echo "push rejected — the Story teller deploy got there first; rebasing"
+            git pull --rebase origin gh-pages
+          done
+          echo "could not push after five tries"; exit 1
       - name: Where it lives
         run: |
           echo "app      https://smao41-online.github.io/Board-Games/app/"
           echo "snapshot https://smao41-online.github.io/Board-Games/Galaxy_App_off/"
-          echo "story    https://smao41-online.github.io/Board-Games/storyteller/"
