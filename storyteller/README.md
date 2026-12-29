@@ -31,7 +31,7 @@ A character is not only a pitch setting. The text is cut into clauses and the
 app chooses the **silence between them** — 560 ms for the dramatic reader,
 120 ms for the funny one. That timing is most of what the ear actually hears.
 
-### Two engines
+### Three engines
 
 **The phone's own voice** is what it starts with, and on an iPhone that means
 exactly one Czech voice — **Zuzana**, female, in her compact form. There is no
@@ -41,13 +41,23 @@ otherwise. iOS does offer an Enhanced download
 (**Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština**) but Safari
 generally does not hand it to a web page.
 
-**Neural voices** — **Vlasta** (♀) and **Antonín** (♂), proper Azure Czech, a
-different league, and free at the volume a game night uses. They need a
-one-time setup because the key cannot live in a shareable page: it sits on a
-small Cloudflare Worker in `worker/`. **See [VOICES.md](VOICES.md)** — half an
-hour, two free accounts, and then ⓘ → paste the address → Otestovat.
+**Jirka, in the phone** — a neural Czech male voice that runs on the device
+itself: no account, no key, **no signal, ever**. ⓘ → **Stáhnout hlas**, ~90 MB
+once over WiFi, and after that the app can read a card in a shop with no bars
+at all. He is the only Czech voice published for Piper, so ♀ is Jirka resampled
+upward (`zvýšený tón`) — the mirror of what Zuzana does for ♂. It thinks for a
+second or two per sentence, with the next one always being made while the
+current one plays.
 
-With them switched on the app also:
+**Vlasta and Antonín, from Azure** — a real Czech woman and man, the best of
+the three, free at the volume a game night uses, but they need a Microsoft
+account that can create an Azure subscription (and a Cloudflare Worker to hold
+the key, because a shareable page cannot). **See [VOICES.md](VOICES.md)**.
+
+With both set up the app takes Azure when there is signal and Jirka when there
+is not. With neither, Zuzana. The badge always names who actually read.
+
+With a neural engine the app also:
 
 - **shapes the audio** in Web Audio — a room around the dramatic reader, a nudge
   in tempo for the funny one — which the speech API cannot do at all;
@@ -63,7 +73,8 @@ With them switched on the app also:
 | Reading text from the picture | ~4 MB the first time (the engine), then never again |
 | Translating | **every time** — unless that card is already in Historie |
 | Speaking, phone voice | never, it is on the phone |
-| Speaking, neural voices | the first time a clause is read; cached after that |
+| Speaking, Jirka | ~90 MB once, then never again |
+| Speaking, Azure voices | the first time a clause is read; cached after that |
 
 Translation tries three free services in turn — MyMemory, Lingva, then Google
 through a relay — and falls back to reading the original aloud if all three are
@@ -89,7 +100,8 @@ down. None of them needs a key or an account.
 | File | |
 |---|---|
 | `index.html` | the whole app |
-| `sw.js` | offline shell, and it keeps the recognition engine after first use |
+| `sw.js` | offline shell; keeps the recognition engine and the voice machinery |
+| `piper-worker.js` | the offline voice — espeak-ng + a VITS model, off the main thread |
 | `manifest.webmanifest`, `icon-*.png` | home-screen install |
 | `worker/worker.js` | the relay that holds the Azure key — deployed, not served |
 | `VOICES.md` | how to set the neural voices up |

@@ -7,7 +7,10 @@
    side of the app works with no signal at all. Translation never can. */
 const SHELL = 'story-shell-v1';
 const LIB = 'story-lib-v1';
-const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const AUDIO = 'story-audio-v1';     /* spoken clauses, written by the page */
+const VOICE = 'story-voice-v1';     /* the offline voice model, by the worker */
+const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png',
+  './icon-512.png', './piper-worker.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -19,15 +22,19 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    const keep = [SHELL, LIB];
+    const keep = [SHELL, LIB, AUDIO, VOICE];
     for (const k of await caches.keys()) if (!keep.includes(k)) await caches.delete(k);
     await self.clients.claim();
   })());
 });
 
 const keyOf = url => url.split('?')[0];
-// tesseract.js itself, its worker and wasm, and the language data it downloads
-const isLib = url => /cdn\.jsdelivr\.net\/npm\/tesseract/.test(url)
+/* Everything the two engines download from a CDN: tesseract for reading the
+   card, and — far bigger — the onnx runtime and the espeak phonemizer behind
+   the offline voice. Cached hard, because the whole point of them is that the
+   second evening needs no signal. The voice model itself is not here: the
+   worker fetches it with a progress bar and keeps it in VOICE. */
+const isLib = url => /cdn\.jsdelivr\.net\/npm\/(tesseract|onnxruntime-web|@diffusionstudio\/piper-wasm)/.test(url)
   || /unpkg\.com\/tesseract/.test(url)
   || /tessdata/.test(url)
   || /\.traineddata(\.gz)?$/.test(url);
