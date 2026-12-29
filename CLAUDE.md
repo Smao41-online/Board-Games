@@ -34,6 +34,13 @@ the step-by-step maintenance procedures; use it for any change to this project.
   description text** — attachments are ignored.
 - `pages.yml` — deploys the branch to `gh-pages` → https://smao41-online.github.io/Board-Games/
   Triggers on push **and on `workflow_run`** of the two workflows above.
+  It rebuilds gh-pages with `checkout --orphan` + force push, which **deletes
+  the phone apps** (`app/`, `Galaxy_App_off/`, `storyteller/`) that other
+  branches copy in.
+- `pages-restore.yml` — puts those three folders back after any `pages.yml`
+  run, and every six hours. **It must stay on this (default) branch**: GitHub
+  reads `schedule` and `workflow_run` triggers only from the default branch, so
+  the same file on an app branch does nothing. See invariant 0d.
 
 ## Data flow (the publish loop)
 
@@ -54,6 +61,13 @@ enrichment ~5–10 min.
    job** (what publish.yml now does with `fetch_bgg.mjs`) or triggers on
    `workflow_run` (what pages.yml now does). Verify with
    `actions_list list_workflow_runs` that a run actually exists for the sha.
+0d. **`schedule` and `workflow_run` are read from the DEFAULT branch only.**
+   `pages-app.yml` sat on `Galaxy_App` with a six-hourly cron for its whole
+   life and never fired once — every run was a `push`. So after each galaxy
+   deploy wiped gh-pages, the phone apps stayed gone until someone pushed to an
+   app branch. Anything that must react to another workflow, or run on a clock,
+   belongs on the default branch and checks the other branch out by name
+   (`pages-restore.yml`).
 0b. **Never promise a background step you have not verified fires** — report what
    actually happened per game instead (`scripts/publish_report.mjs`).
 0c. **Placeholder titles are poison.** 29 collection rows shipped with

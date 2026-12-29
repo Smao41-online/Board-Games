@@ -1,0 +1,85 @@
+name: Restore the phone apps
+
+# pages.yml rebuilds gh-pages with `git checkout --orphan` and a force push,
+# which deletes every folder the app branches put there: app/, Galaxy_App_off/
+# and storyteller/. They came back only when someone happened to push to an app
+# branch — in between, the apps 404'd on a fresh phone.
+#
+# pages-app.yml carried a six-hourly cron that was supposed to fix this and
+# never ran once: GitHub reads `schedule` and `workflow_run` triggers ONLY from
+# the default branch, and that file is not on it. Which is why this workflow
+# lives here, on the default branch, and checks the app branches out by name.
+# Do not move it onto an app branch: it would become dead text.
+
+on:
+  workflow_run:
+    workflows: ["Deploy to GitHub Pages"]
+    types: [completed]
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-restore
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The published site
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+        continue-on-error: true
+      - name: The Galaxy App branch
+        uses: actions/checkout@v4
+        with:
+          ref: Galaxy_App
+          path: galaxy
+        continue-on-error: true
+      - name: The Story teller branch
+        uses: actions/checkout@v4
+        with:
+          ref: Story_Teller
+          path: story
+        continue-on-error: true
+      - name: Put the apps back
+        run: |
+          if [ ! -d site/.git ]; then
+            echo "gh-pages does not exist yet — nothing to restore into."
+            exit 0
+          fi
+          copy() {   # copy() <source dir> <folder name in the site>
+            [ -d "$1" ] || { echo "no $1 — skipped"; return; }
+            rm -rf "site/$2"
+            cp -r "$1" "site/$2"
+            rm -rf "site/$2/worker"      # Cloudflare's, not the site's
+          }
+          copy galaxy/app app
+          copy galaxy/Galaxy_App_off Galaxy_App_off
+          copy story/storyteller storyteller
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app Galaxy_App_off storyteller
+          if git diff --cached --quiet; then
+            echo "the apps are already on the site, untouched"
+            exit 0
+          fi
+          git commit -m "Restore the phone apps after a site rebuild"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            echo "push rejected — an app deploy got there first; rebasing"
+            git pull --rebase origin gh-pages
+          done
+          echo "could not push after five tries"; exit 1
+      - name: Where they live
+        run: |
+          echo "galaxy   https://smao41-online.github.io/Board-Games/app/"
+          echo "snapshot https://smao41-online.github.io/Board-Games/Galaxy_App_off/"
+          echo "story    https://smao41-online.github.io/Board-Games/storyteller/"
