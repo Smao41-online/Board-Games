@@ -243,6 +243,28 @@ nav button.on{color:var(--gold)}
       </div>
     </section>
 
+    <!-- ---------- settings & help ---------- -->
+    <section class="view" id="vSet">
+      <h2 class="sec">Hlas a zvuk</h2>
+      <div id="engineBox"></div>
+      <h2 class="sec" style="margin-top:16px">Neuronové hlasy (Azure)</h2>
+      <div class="note" style="margin-bottom:8px">
+        Opravdový český mužský i ženský hlas místo Zuzany. Adresu relay dostaneš při nastavení —
+        klíč zůstává na relay, v aplikaci není.
+      </div>
+      <input id="ttsUrl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
+        placeholder="https://…workers.dev"
+        style="width:100%;background:rgba(0,0,0,.28);border:1px solid var(--border);color:var(--ink);
+               border-radius:12px;padding:11px;font:14px inherit">
+      <div class="acts">
+        <button class="btn primary" id="ttsTest">Otestovat</button>
+        <button class="btn ghost" id="ttsOff">Vypnout</button>
+      </div>
+      <div id="ttsMsg" style="margin-top:10px"></div>
+      <h2 class="sec" style="margin-top:18px">Jak to funguje</h2>
+      <div class="note" id="helpNote"></div>
+    </section>
+
     <!-- ---------- history ---------- -->
     <section class="view" id="vHist">
       <h2 class="sec">Poslední karty</h2>
@@ -276,7 +298,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v;}catch(e){return d;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
-const LS_VOICE='st.voice.v1', LS_TR='st.tr.v1', LS_HIST='st.hist.v1', LS_SRC='st.srclang.v1';
+const LS_VOICE='st.voice.v1', LS_TR='st.tr.v1', LS_HIST='st.hist.v1', LS_SRC='st.srclang.v1',
+      LS_TTS='st.tts.v1';
 
 function toast(m,ms){const t=$('toast');t.textContent=m;t.classList.add('show');
   clearTimeout(t._k);t._k=setTimeout(()=>t.classList.remove('show'),ms||2600);}
@@ -345,6 +368,13 @@ function pickVoice(sex){
 }
 
 let chosen=lsGet(LS_VOICE,null);         /* {key:'drama',sex:'f'} */
+const CLOUD_NAMES={f:'Vlasta',m:'Antonín'};
+var engineUsed=null;              /* null = not tried yet, 'Azure', 'telefon' */
+function voiceWho(sex){
+  if(cloudReady()&&engineUsed!=='telefon')return CLOUD_NAMES[sex]+' · neuronový';
+  if(cloudReady())return pickVoice(sex).why+' · relay neodpověděl';
+  return pickVoice(sex).why;
+}
 function buildVoiceList(){
   $('voiceList').innerHTML=Object.entries(CHARACTERS).map(([k,c])=>`
     <div class="voice${chosen&&chosen.key===k?' on':''}" data-k="${k}">
@@ -362,22 +392,26 @@ function buildVoiceList(){
       <button class="try" data-try="${k}" aria-label="Ukázka">▶︎</button>
     </div>`).join('');
   const cs=czVoices();
-  $('voiceNote').innerHTML=cs.length
-    ? `Hlasy v tomto telefonu: <b>${esc(cs.map(v=>v.name).join(', '))}</b>.`
-      +(cs.some(v=>MALE_HINT.test(v.name))?'':' Mužská varianta se udělá snížením tónu — iPhone český mužský hlas nemá.')
-    : 'Zatím nevidím žádný český hlas. V iPhonu: <b>Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština</b> a stáhnout Zuzanu.';
+  $('voiceNote').innerHTML=cloudReady()
+    ? `Čte <b>Vlasta</b> (♀) a <b>Antonín</b> (♂) — neuronové hlasy. `
+      +`<button class="try" id="toSet" style="width:auto;height:auto;border:none;background:none;padding:0">nastavení ⚙︎</button>`
+    : (cs.length
+      ? `Hlasy v tomto telefonu: <b>${esc(cs.map(v=>v.name).join(', '))}</b>.`
+        +(cs.some(v=>MALE_HINT.test(v.name))?'':' Mužská varianta se udělá snížením tónu — iPhone český mužský hlas nemá.')
+        +` <button class="try" id="toSet" style="width:auto;height:auto;border:none;background:none;padding:0">lepší hlasy ⚙︎</button>`
+      : 'Zatím nevidím žádný český hlas. V iPhonu: <b>Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština</b> a stáhnout Zuzanu.');
+  const ts=$('toSet'); if(ts)ts.onclick=()=>showView('vSet');
   $('toScan').disabled=!chosen;
   $('toType').disabled=!chosen;
 }
 $('voiceList').addEventListener('click',e=>{
   const t=e.target.closest('[data-try]');
-  if(t){ const k=t.dataset.try; const sex=(chosen&&chosen.key===k?chosen.sex:null)||'f';
-         speakText(CHARACTERS[k].sample,{key:k,sex},null); return; }
+  if(t){ unlockAudio(); const k=t.dataset.try; const sex=(chosen&&chosen.key===k?chosen.sex:null)||'f';
+         play(CHARACTERS[k].sample,{key:k,sex:sex},null); return; }
   const s=e.target.closest('.sex');
-  if(s){ chosen={key:s.dataset.k,sex:s.dataset.sex}; lsSet(LS_VOICE,chosen); buildVoiceList();
-         const p=pickVoice(chosen.sex);
-         toast(CHARACTERS[chosen.key].icon+' '+CHARACTERS[chosen.key].name+' · '+(p.why||''),3200);
-         speakText(CHARACTERS[chosen.key].sample,chosen,null); return; }
+  if(s){ unlockAudio(); chosen={key:s.dataset.k,sex:s.dataset.sex}; lsSet(LS_VOICE,chosen); buildVoiceList();
+         toast(CHARACTERS[chosen.key].icon+' '+CHARACTERS[chosen.key].name+' · '+voiceWho(chosen.sex),3200);
+         play(CHARACTERS[chosen.key].sample,chosen,null); return; }
   const v=e.target.closest('.voice');
   if(v){ chosen={key:v.dataset.k,sex:(chosen&&chosen.key===v.dataset.k?chosen.sex:'f')};
          lsSet(LS_VOICE,chosen); buildVoiceList(); }
@@ -409,6 +443,9 @@ function clauses(text){
 let speaking=false, paused=false, queue=[], qi=0, onDone=null;
 function stopSpeech(){
   speaking=false; paused=false; queue=[]; qi=0;
+  cloudRun++;                                   /* cancels a reading in flight */
+  try{ if(curSrc){curSrc.onended=null;curSrc.stop();curSrc=null;} }catch(e){}
+  try{ if(ac&&ac.state==='suspended')ac.resume(); }catch(e){}
   try{ speechSynthesis.cancel(); }catch(e){}
   document.querySelectorAll('.cl.now').forEach(n=>n.classList.remove('now'));
   $('btnPause').textContent='⏸';
@@ -449,6 +486,154 @@ function runQueue(hostId){
   step.u.onerror=()=>{ qi++; if(speaking)setTimeout(()=>runQueue(hostId),80); };
   try{ speechSynthesis.speak(step.u); }
   catch(e){ qi++; setTimeout(()=>runQueue(hostId),80); }
+}
+
+/* ===================== the neural voice =====================
+   The phone's own Czech voice is Zuzana in her compact form, and she sounds
+   it. Azure has proper neural Czech — Vlasta and Antonín, a real woman and a
+   real man — for nothing at the volume one game night uses. The key cannot
+   live in a page that gets shared, so it sits on a tiny relay (worker/worker.js)
+   and the app only ever talks to that.
+
+   Audio, unlike the speech API, can be worked on: the clip is played through
+   Web Audio, so the dramatic reader gets a room around him and the funny one
+   gets a nudge in tempo. And it can be kept — a card read once replays with no
+   signal at all, voice and all. */
+const AUDIO_CACHE='story-audio-v1';
+let tts=lsGet(LS_TTS,{url:''});
+const cloudReady=()=>!!(tts&&tts.url);
+
+/* Each character as Azure understands it: a percentage off the voice's own
+   speed and pitch, which is a far smaller nudge than the phone needed, because
+   the voice already has a person in it. */
+const CLOUD={
+  drama:{rate:-16,pitch:-5, wet:.22, speed:1.00},
+  funny:{rate:+22,pitch:+13,wet:.04, speed:1.03},
+  fairy:{rate:-5, pitch:+3, wet:.10, speed:1.00}
+};
+
+let ac=null, acDry=null, acWet=null, acOut=null, curSrc=null;
+function unlockAudio(){
+  /* iOS hands out permission to make sound only inside a tap, and only if the
+     context is created and resumed there — not after an await. Every button
+     that can lead to speech calls this first. */
+  try{
+    if(!ac){
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC)return null;
+      ac=new AC();
+      acOut=ac.createGain(); acOut.gain.value=1; acOut.connect(ac.destination);
+      acDry=ac.createGain(); acDry.connect(acOut);
+      acWet=ac.createGain(); acWet.gain.value=0;
+      const conv=ac.createConvolver();
+      const len=Math.floor(ac.sampleRate*1.1), ir=ac.createBuffer(2,len,ac.sampleRate);
+      for(let c=0;c<2;c++){
+        const d=ir.getChannelData(c);
+        for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);
+      }
+      conv.buffer=ir; acWet.connect(conv); conv.connect(acOut);
+    }
+    if(ac.state==='suspended')ac.resume();
+    /* iOS 17+: play through the media channel, so the ring/silent switch does
+       not swallow the story mid-game. */
+    try{ if(navigator.audioSession)navigator.audioSession.type='playback'; }catch(e){}
+  }catch(e){ ac=null; }
+  return ac;
+}
+async function cloudClip(text,sex,rate,pitch){
+  const id='https://audio.local/'+encodeURIComponent(sex+'|'+rate+'|'+pitch+'|'+text);
+  let cache=null;
+  try{ cache=await caches.open(AUDIO_CACHE); }catch(e){}
+  if(cache){
+    const hit=await cache.match(id);
+    if(hit)return await hit.arrayBuffer();
+  }
+  if(!navigator.onLine)throw new Error('offline');
+  const t=withTimeout(15000);
+  let r;
+  try{
+    r=await fetch(tts.url,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:text,sex:sex,rate:rate,pitch:pitch}),signal:t.signal});
+  }finally{ t.done(); }
+  if(!r.ok){
+    const e=new Error(r.status===429?'vyčerpaný limit':'relay '+r.status);
+    e.status=r.status; throw e;
+  }
+  const buf=await r.arrayBuffer();
+  if(cache)try{ await cache.put(id,new Response(buf.slice(0),{headers:{'Content-Type':'audio/mpeg'}})); }catch(e){}
+  return buf;
+}
+function playBuffer(buf,fx){
+  return new Promise(res=>{
+    try{
+      const s=ac.createBufferSource();
+      s.buffer=buf; s.playbackRate.value=fx.speed||1;
+      acWet.gain.value=fx.wet||0;
+      s.connect(acDry); s.connect(acWet);
+      curSrc=s; s.onended=()=>{curSrc=null;res();};
+      s.start();
+    }catch(e){ res(); }
+  });
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let cloudRun=0;                                   /* bumped to cancel a reading */
+
+async function cloudSpeak(text,who,hostId){
+  const run=++cloudRun;
+  const c=CHARACTERS[who.key], set=CLOUD[who.key];
+  const cls=clauses(text);
+  if(!unlockAudio())throw new Error('bez zvuku');
+  const jobs=[];
+  const get=i=>{
+    if(i>=cls.length)return null;
+    if(!jobs[i]){
+      const wob=who.key==='funny'?Math.round((Math.random()*2-1)*8):0;
+      jobs[i]=cloudClip(cls[i].t,who.sex,set.rate,set.pitch+wob)
+        .then(ab=>ac.decodeAudioData(ab.slice(0)));
+      jobs[i].catch(()=>{});     /* a clause fetched ahead and never reached
+                                    must not surface as an unhandled rejection;
+                                    awaiting it still throws where we do await */
+    }
+    return jobs[i];
+  };
+  get(0); get(1);                                  /* one clause ahead, always */
+  for(let i=0;i<cls.length;i++){
+    if(run!==cloudRun)return;
+    let buf;
+    try{ buf=await get(i); }
+    catch(e){ if(i===0)throw e; toast('Hlas vypadl — dočítá telefon');
+              speakText(cls.slice(i).map(x=>x.t).join(' '),who,null); return; }
+    if(run!==cloudRun)return;
+    get(i+1); get(i+2);
+    if(hostId){
+      document.querySelectorAll('#'+hostId+' .cl').forEach(n=>n.classList.remove('now'));
+      const el=document.querySelector('#'+hostId+' .cl[data-i="'+i+'"]');
+      if(el){ el.classList.add('now');
+        const r=el.getBoundingClientRect();
+        if(r.top<80||r.bottom>innerHeight-150)el.scrollIntoView({block:'center',behavior:'smooth'});
+      }
+    }
+    await playBuffer(buf,set);
+    if(run!==cloudRun)return;
+    if(i<cls.length-1)await sleep(cls[i].soft?c.comma:c.gap);
+  }
+  if(run===cloudRun&&hostId)
+    document.querySelectorAll('#'+hostId+' .cl.now').forEach(n=>n.classList.remove('now'));
+}
+
+/* One way in, whichever engine ends up doing the work. */
+async function play(text,who,hostId){
+  stopSpeech();
+  if(cloudReady()){
+    try{ engineUsed='Azure'; await cloudSpeak(text,who,hostId); return; }
+    catch(e){
+      engineUsed='telefon';
+      if(String(e.message)!=='offline')toast('Neuronový hlas nedostupný ('+esc(e.message||'chyba')+')');
+      updateBadges();
+    }
+  }
+  engineUsed='telefon';
+  speakText(text,who,hostId);
 }
 
 /* ===================== the camera ===================== */
@@ -674,13 +859,17 @@ async function translate(text,src,say){
 
 /* ===================== the story screen ===================== */
 let current=null;        /* {src,cs,lang,via} */
-function renderStory(){
-  if(!current)return;
-  const c=CHARACTERS[chosen.key], p=pickVoice(chosen.sex);
+function updateBadges(){
+  if(!current||!$('voiceBadge'))return;
+  const c=CHARACTERS[chosen.key];
   $('voiceBadge').innerHTML=
     `<span class="badge">${c.icon} ${esc(c.name)} · ${chosen.sex==='f'?'♀':'♂'}</span>`
-    +`<span class="badge" style="max-width:100%">${esc(p.why||'hlas telefonu')}</span>`
+    +`<span class="badge" style="max-width:100%">${esc(voiceWho(chosen.sex))}</span>`
     +(current.via?`<span class="badge">🌐 ${esc(current.via)}</span>`:'');
+}
+function renderStory(){
+  if(!current)return;
+  updateBadges();
   $('czBox').innerHTML=clauses(current.cs).map((cl,i)=>
     `<span class="cl" data-i="${i}">${esc(cl.t)}</span> `).join('');
   $('origBox').textContent=current.src;
@@ -688,22 +877,29 @@ function renderStory(){
 }
 function playCurrent(){
   if(!current)return;
-  speakText(current.cs,chosen,'czBox');
   onDone=()=>{document.querySelectorAll('#czBox .cl.now').forEach(n=>n.classList.remove('now'));};
+  play(current.cs,chosen,'czBox').then(updateBadges);
 }
-$('btnPlay').onclick=playCurrent;
+$('btnPlay').onclick=()=>{unlockAudio();playCurrent();};
 $('btnStop').onclick=()=>{stopSpeech();};
 $('btnPause').onclick=()=>{
-  if(!speaking)return;
+  const cloud=ac&&(curSrc||ac.state==='suspended');
+  if(!speaking&&!cloud)return;
   try{
-    if(paused){speechSynthesis.resume();paused=false;$('btnPause').textContent='⏸';}
-    else{speechSynthesis.pause();paused=true;$('btnPause').textContent='▶︎';}
+    if(paused){
+      if(ac&&ac.state==='suspended')ac.resume(); else speechSynthesis.resume();
+      paused=false; $('btnPause').textContent='⏸';
+    }else{
+      if(curSrc&&ac)ac.suspend(); else speechSynthesis.pause();
+      paused=true; $('btnPause').textContent='▶︎';
+    }
   }catch(e){}
 };
 $('btnAnother').onclick=()=>{stopSpeech();showView('vScan');startCam();};
 $('btnVoice2').onclick=()=>{stopSpeech();showView('vVoice');};
 
 $('btnTranslate').onclick=async()=>{
+  unlockAudio();
   const text=$('srcText').value.trim();
   if(text.length<3){toast('Napiš nebo naskenuj nějaký text');return;}
   const say=m=>{$('trMsg').innerHTML='<div class="note"><span class="sp"></span>'+esc(m)+'</div>';};
@@ -748,7 +944,7 @@ function buildHist(){
 $('histList').addEventListener('click',e=>{
   const b=e.target.closest('.rowbtn'); if(!b)return;
   const x=lsGet(LS_HIST,[])[+b.dataset.i]; if(!x)return;
-  current={src:x.src,cs:x.cs,lang:x.lang,via:x.via}; renderStory(); playCurrent();
+  unlockAudio(); current={src:x.src,cs:x.cs,lang:x.lang,via:x.via}; renderStory(); playCurrent();
 });
 $('histClear').onclick=()=>{ if(confirm('Smazat historii karet?')){lsSet(LS_HIST,[]);buildHist();toast('Smazáno');} };
 
@@ -759,6 +955,7 @@ function showView(id){
   if(id!=='vScan')stopCam();
   if(id==='vVoice'){loadVoices();buildVoiceList();}
   if(id==='vHist')buildHist();
+  if(id==='vSet')buildSettings();
   document.querySelector('main').scrollTop=0;
 }
 document.querySelector('nav').addEventListener('click',e=>{
@@ -775,21 +972,45 @@ $('btnCamOff').onclick=()=>{stopCam();showView('vVoice');};
 $('btnReshoot').onclick=()=>{showView('vScan');startCam();};
 $('btnHelp').onclick=showHelp;
 
-function showHelp(){
+function showHelp(){ showView('vSet'); buildSettings(); }
+function buildSettings(){
   const cs=czVoices(), standalone=window.navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-  showView('vVoice');
-  $('voiceNote').innerHTML=`
-    <div class="warn" style="margin-bottom:10px">
-      <b>Jak to funguje</b><br>
-      1 · vyber hlas &nbsp; 2 · namiř kamerou na text pravidel &nbsp; 3 · zkontroluj přepis &nbsp; 4 · poslouchej.
-    </div>
-    <div class="note">
-      <b>Nic není slyšet?</b> Zkontroluj boční přepínač zvonění — iPhone umlčí i předčítání.<br>
-      <b>Hlasy v telefonu:</b> ${cs.length?esc(cs.map(v=>v.name).join(', ')):'žádný český — stáhni ho v Nastavení → Přístupnost → Mluvený obsah → Hlasy'}<br>
-      <b>Čtení textu</b> si poprvé stáhne pár MB a pak funguje i bez signálu. <b>Překlad</b> připojení potřebuje vždy; už přeložené karty najdeš v Historii.<br>
-      ${standalone?'<b>Nainstalováno</b> — běží z plochy.':'<b>Přidej si to na plochu:</b> v Safari tlačítko Sdílet → Přidat na plochu.'}
-    </div>`;
+  $('engineBox').innerHTML=cloudReady()
+    ? `<div class="warn ok"><b>Neuronové hlasy zapnuté.</b><br>Čte Vlasta (♀) a Antonín (♂). Když relay neodpoví, aplikace sama přepne na hlas telefonu.</div>`
+    : `<div class="warn"><b>Čte hlas telefonu.</b><br>${cs.length?esc(cs.map(v=>v.name).join(', ')):'žádný český hlas — stáhni ho v Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština'}.`
+      +` Zuzana v základní kvalitě zní, jak zní — neuronové hlasy níž to vyřeší.</div>`;
+  $('ttsUrl').value=(tts&&tts.url)||'';
+  $('helpNote').innerHTML=`
+    1 · vyber hlas &nbsp;→&nbsp; 2 · namiř kamerou na text pravidel &nbsp;→&nbsp; 3 · zkontroluj přepis &nbsp;→&nbsp; 4 · poslouchej.<br><br>
+    <b>Nic není slyšet?</b> Boční přepínač zvonění — iPhone umlčí i předčítání. Neuronové hlasy hrají přes přehrávací kanál, ty přepínač většinou neumlčí.<br><br>
+    <b>Čtení z obrázku</b> si poprvé stáhne pár MB a pak funguje i bez signálu.
+    <b>Překlad</b> připojení potřebuje vždy — už přeložené karty jsou v Historii i s namluveným zvukem.<br><br>
+    ${standalone?'<b>Nainstalováno</b> — běží z plochy.':'<b>Přidej na plochu:</b> v Safari Sdílet → Přidat na plochu.'}`;
 }
+$('ttsTest').onclick=async()=>{
+  unlockAudio();
+  const url=$('ttsUrl').value.trim().replace(/\/+$/,'');
+  if(!/^https:\/\//.test(url)){ $('ttsMsg').innerHTML='<div class="warn bad">Adresa musí začínat https://</div>'; return; }
+  $('ttsMsg').innerHTML='<div class="note"><span class="sp"></span>Zkouším relay…</div>';
+  const keep=tts; tts={url:url};
+  try{
+    const ab=await cloudClip('Zkouška hlasu. Tohle je Vlasta.','f',0,0);
+    const buf=await ac.decodeAudioData(ab.slice(0));
+    await playBuffer(buf,{wet:.1,speed:1});
+    lsSet(LS_TTS,tts); engineUsed='Azure';
+    $('ttsMsg').innerHTML='<div class="warn ok">Funguje — od teď čte Vlasta a Antonín.</div>';
+    buildSettings(); buildVoiceList(); updateBadges();
+  }catch(e){
+    tts=keep;
+    $('ttsMsg').innerHTML='<div class="warn bad">Relay neodpověděl: '+esc(e.message||'chyba')
+      +'<br>Zkontroluj adresu, nebo jestli na relay sedí klíč a region.</div>';
+  }
+};
+$('ttsOff').onclick=()=>{
+  tts={url:''}; engineUsed=null; lsSet(LS_TTS,tts);
+  $('ttsMsg').innerHTML='<div class="note">Vypnuto — čte zase hlas telefonu.</div>';
+  buildSettings(); buildVoiceList(); updateBadges();
+};
 
 /* ===================== boot ===================== */
 if('speechSynthesis' in window){

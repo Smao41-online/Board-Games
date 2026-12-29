@@ -31,22 +31,30 @@ A character is not only a pitch setting. The text is cut into clauses and the
 app chooses the **silence between them** — 560 ms for the dramatic reader,
 120 ms for the funny one. That timing is most of what the ear actually hears.
 
-### About the male voices — read this bit
+### Two engines
 
-Apple ships exactly **one** Czech voice, **Zuzana**, and she is female. There is
-no Czech male voice on an iPhone to switch to. So:
+**The phone's own voice** is what it starts with, and on an iPhone that means
+exactly one Czech voice — **Zuzana**, female, in her compact form. There is no
+Czech male voice on an iPhone to switch to, so the ♂ variants take Zuzana and
+drop the pitch, and the app says `snížený tón` rather than pretending
+otherwise. iOS does offer an Enhanced download
+(**Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština**) but Safari
+generally does not hand it to a web page.
 
-- if the phone does have a male Czech voice (some Androids, some desktops), it
-  is used as it is;
-- otherwise the app takes Zuzana and **drops the pitch** — audibly a man-ish
-  narrator, not a different person — and says so on screen rather than
-  pretending otherwise.
+**Neural voices** — **Vlasta** (♀) and **Antonín** (♂), proper Azure Czech, a
+different league, and free at the volume a game night uses. They need a
+one-time setup because the key cannot live in a shareable page: it sits on a
+small Cloudflare Worker in `worker/`. **See [VOICES.md](VOICES.md)** — half an
+hour, two free accounts, and then ⓘ → paste the address → Otestovat.
 
-If no Czech voice is installed at all, the app says where to get it:
-**Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština**.
+With them switched on the app also:
 
-A real second voice would need recorded or cloud speech, which means an account
-and a bill per sentence. Worth discussing, but not in a first draft.
+- **shapes the audio** in Web Audio — a room around the dramatic reader, a nudge
+  in tempo for the funny one — which the speech API cannot do at all;
+- **keeps the spoken audio**, so a card in Historie replays with the real voice
+  and no signal;
+- **falls back to Zuzana by itself** when the relay cannot be reached, and says
+  so on the badge instead of going silent.
 
 ## What needs a connection
 
@@ -54,7 +62,8 @@ and a bill per sentence. Worth discussing, but not in a first draft.
 |---|---|
 | Reading text from the picture | ~4 MB the first time (the engine), then never again |
 | Translating | **every time** — unless that card is already in Historie |
-| Speaking | never, it is the phone's own voice |
+| Speaking, phone voice | never, it is on the phone |
+| Speaking, neural voices | the first time a clause is read; cached after that |
 
 Translation tries three free services in turn — MyMemory, Lingva, then Google
 through a relay — and falls back to reading the original aloud if all three are
@@ -62,8 +71,9 @@ down. None of them needs a key or an account.
 
 ## Known limits
 
-- **Silent switch.** iOS silences speech with the ring/silent switch on some
-  versions. If nothing is heard, that is the first thing to check.
+- **Silent switch.** iOS silences *speech* with the ring/silent switch on some
+  versions. If nothing is heard, that is the first thing to check. The neural
+  voices play through the media channel, which the switch usually leaves alone.
 - **Glossy cards and screens** read badly. Matte card, no flash reflection,
   phone close, plenty of light.
 - **Free translators are approximate** and know nothing about board game
@@ -81,3 +91,5 @@ down. None of them needs a key or an account.
 | `index.html` | the whole app |
 | `sw.js` | offline shell, and it keeps the recognition engine after first use |
 | `manifest.webmanifest`, `icon-*.png` | home-screen install |
+| `worker/worker.js` | the relay that holds the Azure key — deployed, not served |
+| `VOICES.md` | how to set the neural voices up |

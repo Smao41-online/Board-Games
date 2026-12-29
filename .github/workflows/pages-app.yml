@@ -46,7 +46,10 @@ jobs:
           rm -rf site/app site/Galaxy_App_off site/storyteller
           cp -r src/app site/app
           # Story teller: scan a card, hear it in Czech
-          if [ -d src/storyteller ]; then cp -r src/storyteller site/storyteller; fi
+          if [ -d src/storyteller ]; then
+            cp -r src/storyteller site/storyteller
+            rm -rf site/storyteller/worker   # deployed to Cloudflare, not served here
+          fi
           # preview copy of the disconnected snapshot, so it can be tried on a
           # real phone before it is published anywhere else
           if [ -d src/Galaxy_App_off ]; then cp -r src/Galaxy_App_off site/Galaxy_App_off; fi

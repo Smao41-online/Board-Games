@@ -1,0 +1,11 @@
+name = "storyteller-voice"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# AZURE_REGION is not a secret — it is part of the endpoint hostname.
+# Set it to the region the Speech resource was created in, e.g. westeurope.
+[vars]
+AZURE_REGION = "westeurope"
+
+# AZURE_KEY is a secret and is NOT written here. Set it once with:
+#   npx wrangler secret put AZURE_KEY
