@@ -1,0 +1,67 @@
+name: Deploy Rules coach
+
+# Copies rules/ into the published site and touches nothing else there.
+#
+# What is NOT here, deliberately: the rulebooks. They are the publishers'
+# copyrighted documents and this site is public — they stay on the phone and in
+# whatever private cloud folder they came from. Only the app is published.
+#
+# The galaxy's pages.yml rebuilds gh-pages with an orphan checkout and a force
+# push, which deletes this folder. What puts it back is pages-restore.yml on the
+# DEFAULT branch: schedule and workflow_run triggers are only ever read from
+# there, so a copy of it on this branch would be dead text.
+
+on:
+  push:
+    branches: [Rules_coach]
+    paths: ['rules/**', '.github/workflows/pages-rules.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-rules
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@v4
+        with:
+          ref: Rules_coach
+          path: src
+      - name: Check out the published site
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+        continue-on-error: true
+      - name: Copy the app into the site
+        run: |
+          if [ ! -d site/.git ]; then
+            echo "gh-pages does not exist yet — run the galaxy's Pages deploy first."
+            exit 0
+          fi
+          rm -rf site/rules
+          cp -r src/rules site/rules
+          find site/rules -iname '*.pdf' -delete     # never publish a rulebook
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rules
+          if git diff --cached --quiet; then
+            echo "already up to date on the site"
+            exit 0
+          fi
+          git commit -m "Publish Rules coach"
+          for i in 1 2 3 4 5; do
+            git push && exit 0
+            echo "push rejected — another app deploy got there first; rebasing"
+            git pull --rebase origin gh-pages
+          done
+          echo "could not push after five tries"; exit 1
+      - name: Where it lives
+        run: echo "https://smao41-online.github.io/Board-Games/rules/"

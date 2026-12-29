@@ -4,13 +4,31 @@ An iPhone app that reads a game's rulebook and then answers questions about it,
 in Czech or English, during the game. Plus a learning mode: a summary of how the
 game works, and worked examples of the rules people always get wrong.
 
-**Status: planned, not built.** This branch holds the design and the one piece
-that was already solved — the PDF text reader, lifted from the galaxy's invoice
-importer (`rules/pdf.js`).
+**Open it:** <https://smao41-online.github.io/Board-Games/rules/> in **Safari** →
+Share → **Add to Home Screen**.
+
+**Status: the keyless half is built and working.** It reads rulebooks, searches
+them, navigates them and translates them. It does **not** yet answer in its own
+words or write examples — that needs a language model and a key, and the
+decision was to build everything that works without one first.
 
 ---
 
-## How it will work
+## What works now
+
+| | |
+|---|---|
+| **Load a rulebook** | Add a PDF from Files — iCloud Drive, an email attachment, anywhere. Several at once. Read once, kept on the phone. |
+| **Search every rulebook at once** | Type `clo` or `toll` and get the passages, by book and page, with the word marked. Diacritics optional: `pousti` finds *poušti*. |
+| **Jump to the part you need** | Every rulebook has Setup, Turn, End of game, Scoring. The app finds those headings and puts them on one row of chips. |
+| **Read it in the other language** | Tap any paragraph and the translation appears underneath it — the original never disappears. Free services, no key. |
+| **Hand it to BoardGameGeek** | When nothing in the rulebook covers the question, one button takes it to the people who argued about it for a decade. |
+| **Czech and English, switchable mid-game** | The interface language and the rulebook language are separate choices, both changeable at any moment. |
+
+All of it works **with no signal**, except translating a paragraph for the first
+time. The PDF itself is never sent anywhere.
+
+## How the answering half will work
 
 ```
          rulebook PDF                    a question, in CS or EN
@@ -37,7 +55,7 @@ The rulebook is parsed **once per game**. After that the app holds the text, so
 a question costs one small request — and a game you have already asked about
 works with no signal at all for anything already answered.
 
-## What this app needs that the others did not
+## What the answering half still needs
 
 **A language model, and therefore an API key.** Everything else in this project
 has been free: Piper gave us a neural voice, relays gave us translation, the
@@ -52,8 +70,8 @@ So this one costs a few cents a month, and needs:
 |---|---|---|
 | 1 | **An API key for a language model** — Anthropic is the obvious choice, $5 of credit lasts a very long time at Haiku prices | the answering itself |
 | 2 | **A Cloudflare account** (free) | the relay that holds the key, exactly like `storyteller/worker/` |
-| 3 | **A decision on where the PDFs live** — see below | 700+ rulebooks will not fit in the app |
-| 4 | **Two or three sample rulebooks** — one Czech, one English, ideally one that is a scan | so the reader is built against real files, not guesses |
+| 3 | nothing more — **storage is settled**: the Files picker, so iCloud Drive works with no account and no API | |
+| 4 | **Two or three real rulebooks** — ideally one that is a scan | the reader is tested against generated files; real publisher PDFs are the honest test |
 
 The BoardGameGeek side needs nothing new: the project already has a `BGG_TOKEN`,
 and the same relay can carry it.
@@ -66,27 +84,24 @@ A summary and a set of examples for one game is a few cents, generated **once**
 and then stored. Two hundred games fully prepared would be a couple of dollars,
 and a game night costs essentially nothing.
 
-## Where the PDFs live
+## Where the PDFs live: iCloud, through Files
 
-700+ rulebooks is 2–5 GB. They cannot live in the app, and they should not live
-in this repository — they are the publishers' copyrighted documents, and this
-repository's site is public. Personal copies in a private cloud folder are a
-normal thing to have; putting them on a public web site is republishing them.
+Chosen because it needs no account, no API key and no sign-in on the phone.
+**Add a rulebook** opens the iOS Files picker, which reaches iCloud Drive and
+everywhere else; several files can be picked at once.
 
-| Option | Listing a folder | Works on the phone | What it costs you |
-|---|---|---|---|
-| **Google Drive**, folder shared by link | **yes**, via the Drive API with a plain API key | yes | a Google account + a free API key |
-| **iCloud Drive** | no API at all | yes, through the Files picker | nothing — but you pick each file by hand |
-| **Dropbox** | yes, with an app registration | yes | a Dropbox app key |
+The trade is that Apple publishes no API a web app may use, so the app cannot
+*list* an iCloud folder by itself — each rulebook is picked by hand the first
+time. After that it is in the app for good.
 
-Recommended: **Google Drive**. One folder, shared read-only by link, and the app
-lists it and fetches a rulebook by name — no sign-in on the phone, because the
-relay holds the API key. iCloud cannot do that: Apple publishes no API a web app
-can use, so iCloud means tapping through the Files picker for each new game.
+The heavy part happens once: what is kept is the **text**, not the PDF. A
+rulebook is a few hundred kilobytes of text against several megabytes of PDF,
+and only the games actually played ever get loaded.
 
-Either way the heavy part happens once: after a rulebook is read, the app keeps
-the **text**, not the PDF. Seven hundred rulebooks as text is about 50 MB, and
-only the games you actually ask about ever get parsed.
+**The rulebooks are never published.** They are the publishers' copyrighted
+documents; private copies on a phone are ordinary, and a public web site is
+not. The deploy strips any PDF before publishing, and nothing but the app
+itself reaches the site.
 
 ## Both languages, switchable
 
@@ -103,7 +118,10 @@ A language model does this natively; nothing needs translating in advance.
 
 | File | |
 |---|---|
-| `rules/pdf.js` | PDF → text, no library, works offline. Lifted from the galaxy's invoice reader: object scan → FlateDecode via `DecompressionStream` → ToUnicode CMap → text positioning. Handles Type0/CIDFontType2 and WinAnsi. |
+| `rules/index.html` | the whole app — library, search, reader, translation, both languages |
+| `rules/pdf.js` | PDF → text **page by page**, no library, offline. Grown from the galaxy's invoice reader and given what a rulebook needs: a real page-tree walk, per-page fonts, and compressed object streams (`/ObjStm`), which is how every InDesign-made rulebook is built. |
+| `rules/pdf-worker.js` | parsing off the main thread, plus the word index, the language guess and the section headings |
+| `rules/sw.js` | offline shell; never caches a translation |
 
 ## The other apps
 

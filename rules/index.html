@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1117">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>Rules coach</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --ink:#e6edf3; --dim:#8b949e;
+  --line:#30363d; --accent:#d29922; --accent2:#58a6ff; --ok:#3fb950; --bad:#f85149;
+  --safe:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  -webkit-text-size-adjust:100%}
+body{padding-bottom:calc(62px + var(--safe))}
+header{position:sticky;top:0;z-index:30;background:rgba(13,17,23,.94);
+  backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;
+  display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;font-weight:650;flex:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lang{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;flex:none}
+.lang button{background:none;border:none;color:var(--dim);font:600 13px inherit;
+  padding:7px 11px;min-height:34px}
+.lang button.on{background:var(--accent);color:#1b1200}
+main{padding:14px}
+.view{display:none}.view.on{display:block}
+h2.sec{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);
+  margin:0 0 9px;font-weight:650}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:13px;margin-bottom:10px}
+.note{font-size:13.5px;color:var(--dim);line-height:1.55}
+.note b{color:var(--ink);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--ink);font:600 15px inherit}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1b1200}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45}
+.acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.acts .btn{flex:1;min-width:120px}
+input[type=text],input[type=search],input[type=number]{
+  width:100%;background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink);
+  border-radius:12px;padding:12px;font:15px inherit}
+input::placeholder{color:#5c6672}
+.row{display:flex;align-items:center;gap:10px}
+.badge{display:inline-block;font-size:11.5px;padding:3px 8px;border-radius:999px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+  margin:0 5px 5px 0;white-space:nowrap}
+.badge.on{background:var(--accent);border-color:var(--accent);color:#1b1200}
+.book{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:12px;margin-bottom:9px;color:var(--ink);font:inherit}
+.book .ico{font-size:25px;line-height:1;flex:none;margin-top:1px}
+.book .t{display:block;font-weight:600;font-size:15.5px;margin-bottom:3px;word-break:break-word}
+.book .m{display:block;font-size:12.5px;color:var(--dim)}
+.hit{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:11px;margin-bottom:8px;color:var(--ink);font:inherit}
+.hit .w{font-size:11.5px;color:var(--accent);font-weight:650;margin-bottom:4px}
+.hit .s{font-size:14px;color:#c9d1d9;line-height:1.5}
+.hit mark{background:rgba(210,153,34,.35);color:#fff;border-radius:3px;padding:0 2px}
+.pg{font-size:15.5px;line-height:1.62}
+.pg .h{font-weight:700;margin:16px 0 6px;line-height:1.3}
+.pg .h:first-child{margin-top:0}
+.pg p{margin:0 0 9px}
+.pg p.sel{background:rgba(88,166,255,.14);border-radius:6px;
+  box-shadow:0 0 0 6px rgba(88,166,255,.14)}
+.pg mark{background:rgba(210,153,34,.4);color:#fff;border-radius:3px;padding:0 2px}
+.tr{margin:4px 0 12px;padding:10px 11px;border-left:3px solid var(--accent2);
+  background:rgba(88,166,255,.08);border-radius:0 10px 10px 0;font-size:14.5px}
+.tr .lbl{font-size:11px;color:var(--accent2);font-weight:650;letter-spacing:.05em;
+  text-transform:uppercase;margin-bottom:4px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;
+  background:rgba(13,17,23,.96);backdrop-filter:blur(12px);
+  border-top:1px solid var(--line);padding-bottom:var(--safe)}
+nav button{flex:1;background:none;border:none;color:var(--dim);font:600 10.5px inherit;
+  padding:7px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;
+  min-height:56px}
+nav button .i{font-size:20px;line-height:1}
+nav button.on{color:var(--accent)}
+.pager{position:sticky;bottom:calc(62px + var(--safe));z-index:20;display:flex;gap:8px;
+  align-items:center;background:var(--bg);padding:9px 0 3px;margin-top:10px;
+  box-shadow:0 -14px 16px -8px var(--bg)}
+.pager .btn{min-height:44px;padding:0 13px}
+.pager .mid{flex:1;text-align:center;font-size:13.5px;color:var(--dim)}
+.warn{border-radius:12px;padding:11px 12px;font-size:13.5px;line-height:1.55;
+  background:rgba(210,153,34,.1);border:1px solid rgba(210,153,34,.32)}
+.warn.ok{background:rgba(63,185,80,.1);border-color:rgba(63,185,80,.34)}
+.warn.bad{background:rgba(248,81,73,.1);border-color:rgba(248,81,73,.34)}
+.sp{display:inline-block;width:13px;height:13px;border:2px solid var(--dim);
+  border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;
+  vertical-align:-2px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(74px + var(--safe));z-index:60;
+  background:#1f2733;border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transform:translateY(10px);
+  transition:.22s;pointer-events:none}
+#toast.on{opacity:1;transform:none}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="title">Rules coach</h1>
+  <div class="lang">
+    <button data-l="cs" id="lCs">CZ</button><button data-l="en" id="lEn">EN</button>
+  </div>
+</header>
+
+<main>
+  <!-- ---------- library ---------- -->
+  <section class="view on" id="vLib">
+    <h2 class="sec" data-t="library">Knihovna</h2>
+    <div id="libList"></div>
+    <div id="libEmpty" class="card hide">
+      <div class="note" data-t="emptyLib"></div>
+    </div>
+    <label class="btn primary wide" style="margin-top:4px">
+      <span data-t="addPdf">Přidat pravidla (PDF)</span>
+      <input type="file" id="pick" accept="application/pdf,.pdf" multiple class="hide">
+    </label>
+    <div id="importMsg" style="margin-top:10px"></div>
+  </section>
+
+  <!-- ---------- search ---------- -->
+  <section class="view" id="vFind">
+    <h2 class="sec" data-t="question">Na co se ptáte?</h2>
+    <input type="search" id="q" enterkeyhint="search" autocapitalize="off"
+           placeholder="např. poušť, clo, konec hry">
+    <div id="scope" style="margin-top:9px"></div>
+    <div id="hits" style="margin-top:12px"></div>
+  </section>
+
+  <!-- ---------- reader ---------- -->
+  <section class="view" id="vRead">
+    <div id="readHead"></div>
+    <div id="jump" style="margin:2px 0 12px"></div>
+    <div class="pg" id="pageBox"></div>
+    <div class="pager" id="pager"></div>
+  </section>
+
+  <!-- ---------- settings ---------- -->
+  <section class="view" id="vSet">
+    <h2 class="sec" data-t="whatItDoes">Co umí</h2>
+    <div class="warn" id="canDo"></div>
+    <h2 class="sec" style="margin-top:16px" data-t="addingRules">Jak přidat pravidla</h2>
+    <div class="note" id="howAdd"></div>
+    <h2 class="sec" style="margin-top:16px" data-t="storage">Úložiště</h2>
+    <div class="note" id="storeInfo"></div>
+    <div class="acts"><button class="btn" id="wipe" data-t="wipe">Smazat vše</button></div>
+  </section>
+</main>
+
+<nav>
+  <button data-v="vLib" class="on"><span class="i">📚</span><span data-t="navLib">Knihovna</span></button>
+  <button data-v="vFind"><span class="i">🔎</span><span data-t="navFind">Hledat</span></button>
+  <button data-v="vRead"><span class="i">📖</span><span data-t="navRead">Číst</span></button>
+  <button data-v="vSet"><span class="i">ⓘ</span><span data-t="navSet">O aplikaci</span></button>
+</nav>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fold=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ===================== both languages, everywhere =====================
+   The rulebook has a language and the interface has a language, and they are
+   not the same choice: an English rulebook gets read at a Czech table, and a
+   Czech one gets read to guests from the UK. Either can be switched at any
+   time, which is why every string lives here instead of in the markup. */
+const T={
+ cs:{
+  library:'Knihovna', question:'Na co se ptáte?', whatItDoes:'Co umí',
+  addingRules:'Jak přidat pravidla', storage:'Úložiště', wipe:'Smazat vše',
+  navLib:'Knihovna', navFind:'Hledat', navRead:'Číst', navSet:'O aplikaci',
+  addPdf:'Přidat pravidla (PDF)',
+  emptyLib:'Zatím tu nejsou žádná pravidla. Přidej PDF tlačítkem níž — '+
+    'z iCloudu, z Příloh, odkudkoli, kam se dostane aplikace Soubory.',
+  reading:'Čtu', page:'strana',
+  nPages:n=>n+(n===1?' strana':(n>=2&&n<=4?' strany':' stran')),
+  nWords:n=>n.toLocaleString('cs')+(n===1?' slovo':(n>=2&&n<=4?' slova':' slov')),
+  pages:'stran', words:'slov',
+  pageOf:(a,b)=>'Strana '+a+' z '+b, prev:'Zpět', next:'Dál',
+  open:'Otevřít', del:'Smazat', rename:'Přejmenovat',
+  searchAll:'Všechna pravidla', nothing:'Nic takového jsem v pravidlech nenašel.',
+  tryBgg:'Zkusit BoardGameGeek', onBgg:'Hledat na BGG',
+  hits:n=>n===1?'1 místo v pravidlech':(n<5?n+' místa v pravidlech':n+' míst v pravidlech'),
+  translate:'Přeložit', translating:'Překládám…', translated:'Česky',
+  noText:'V tomhle PDF není žádný text — nejspíš je to sken nebo fotka. '+
+    'Text z obrázku umí přečíst iPhone sám: podrž prst na obrázku a dej Kopírovat text.',
+  notPdf:'Tohle není PDF.',
+  canDo:'<b>Tahle verze pravidla najde, nevysvětlí je.</b> Umí přečíst PDF, '+
+    'rozdělit ho na strany, prohledat všechna pravidla naráz, skočit na '+
+    'Přípravu / Tah / Konec hry / Bodování a přeložit libovolný odstavec '+
+    'mezi češtinou a angličtinou. Neumí odpovědět vlastními slovy ani vymyslet '+
+    'příklad — na to je potřeba jazykový model a klíč k němu.',
+  howAdd:'V iPhonu: <b>Přidat pravidla</b> → otevře se <b>Soubory</b> → vyber PDF '+
+    'z iCloud Drive nebo odkudkoli. Dá se jich vybrat víc naráz. Přečte se to '+
+    'jednou a zůstane v telefonu — <b>i bez signálu</b>. Samotné PDF se nikam '+
+    'neposílá.',
+  stored:(n,mb)=>'Uloženo: <b>'+n+'</b> pravidel, zhruba <b>'+mb+' MB</b> textu.',
+  wipeSure:'Opravdu smazat všechna uložená pravidla?',
+  sections:{setup:'Příprava',turn:'Tah',actions:'Akce',end:'Konec hry',
+    scoring:'Bodování',components:'Komponenty',overview:'Přehled'}
+ },
+ en:{
+  library:'Library', question:'What do you need to know?', whatItDoes:'What it does',
+  addingRules:'Adding rulebooks', storage:'Storage', wipe:'Delete everything',
+  navLib:'Library', navFind:'Search', navRead:'Read', navSet:'About',
+  addPdf:'Add a rulebook (PDF)',
+  emptyLib:'No rulebooks yet. Add a PDF with the button below — from iCloud, '+
+    'from an email attachment, anywhere the Files app can reach.',
+  reading:'Reading', page:'page',
+  nPages:n=>n+(n===1?' page':' pages'),
+  nWords:n=>n.toLocaleString('en')+(n===1?' word':' words'),
+  pages:'pages', words:'words',
+  pageOf:(a,b)=>'Page '+a+' of '+b, prev:'Back', next:'Next',
+  open:'Open', del:'Delete', rename:'Rename',
+  searchAll:'All rulebooks', nothing:'Nothing in the rulebooks covers that.',
+  tryBgg:'Try BoardGameGeek', onBgg:'Search on BGG',
+  hits:n=>n===1?'1 place in the rules':n+' places in the rules',
+  translate:'Translate', translating:'Translating…', translated:'In English',
+  noText:'This PDF has no text layer — it is a scan or a photo. An iPhone can '+
+    'read text off a picture itself: press and hold the image, then Copy Text.',
+  notPdf:'That is not a PDF.',
+  canDo:'<b>This version finds rules, it does not explain them.</b> It reads a '+
+    'PDF, keeps it page by page, searches every rulebook at once, jumps to '+
+    'Setup / Turn / End of game / Scoring, and translates any paragraph between '+
+    'Czech and English. It cannot answer in its own words or invent an example — '+
+    'that needs a language model and a key for it.',
+  howAdd:'On an iPhone: <b>Add a rulebook</b> opens <b>Files</b> — pick a PDF from '+
+    'iCloud Drive or anywhere else. Several at once is fine. It is read once and '+
+    'stays on the phone, <b>with no signal needed</b>. The PDF itself is never '+
+    'sent anywhere.',
+  stored:(n,mb)=>'Stored: <b>'+n+'</b> rulebooks, about <b>'+mb+' MB</b> of text.',
+  wipeSure:'Delete every stored rulebook?',
+  sections:{setup:'Setup',turn:'Turn',actions:'Actions',end:'End of game',
+    scoring:'Scoring',components:'Components',overview:'Overview'}
+ }
+};
+let UI=localStorage.getItem('rc.lang.v1')
+  ||((navigator.language||'cs').slice(0,2)==='cs'?'cs':'en');
+if(UI!=='cs'&&UI!=='en')UI='cs';
+const t=k=>T[UI][k];
+
+function paintLang(){
+  document.documentElement.lang=UI;
+  $('lCs').classList.toggle('on',UI==='cs');
+  $('lEn').classList.toggle('on',UI==='en');
+  document.querySelectorAll('[data-t]').forEach(n=>{
+    const v=T[UI][n.dataset.t];
+    if(typeof v==='string')n.innerHTML=v;
+  });
+  $('q').placeholder=UI==='cs'?'např. poušť, clo, konec hry':'e.g. desert, toll, end of game';
+  $('canDo').innerHTML=t('canDo');
+  $('howAdd').innerHTML=t('howAdd');
+  buildLib(); buildScope(); buildRead(); storeInfo();
+  if($('q').value)runSearch();
+}
+$('lCs').onclick=()=>{UI='cs';localStorage.setItem('rc.lang.v1',UI);paintLang();};
+$('lEn').onclick=()=>{UI='en';localStorage.setItem('rc.lang.v1',UI);paintLang();};
+
+let toastT=null;
+function toast(msg,ms){
+  $('toast').innerHTML=msg; $('toast').classList.add('on');
+  clearTimeout(toastT); toastT=setTimeout(()=>$('toast').classList.remove('on'),ms||2600);
+}
+
+function showView(id){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===id));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
+  scrollTo(0,0);
+  if(id==='vSet')storeInfo();
+}
+document.querySelector('nav').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-v]'); if(b)showView(b.dataset.v);
+});
+
+/* ===================== the shelf =====================
+   A rulebook is pages, an index and a few headings — tens of megabytes once
+   the collection grows, which is far past what localStorage will hold, so it
+   lives in IndexedDB. Only the list is kept in memory; a book's pages are
+   fetched when it is opened or when the index says it has a hit. */
+const DB='rc.books.v1';
+let db=null;
+function open_(){
+  return new Promise((ok,no)=>{
+    const r=indexedDB.open(DB,1);
+    r.onupgradeneeded=()=>{
+      const d=r.result;
+      if(!d.objectStoreNames.contains('books'))d.createObjectStore('books',{keyPath:'id'});
+    };
+    r.onsuccess=()=>{db=r.result;ok(db);};
+    r.onerror=()=>no(r.error);
+  });
+}
+function tx(mode){ return db.transaction('books',mode).objectStore('books'); }
+const idbGet=id=>new Promise((ok,no)=>{const r=tx('readonly').get(id);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+const idbAll=()=>new Promise((ok,no)=>{const r=tx('readonly').getAll();r.onsuccess=()=>ok(r.result||[]);r.onerror=()=>no(r.error);});
+const idbPut=b=>new Promise((ok,no)=>{const r=tx('readwrite').put(b);r.onsuccess=()=>ok();r.onerror=()=>no(r.error);});
+const idbDel=id=>new Promise((ok,no)=>{const r=tx('readwrite').delete(id);r.onsuccess=()=>ok();r.onerror=()=>no(r.error);});
+const idbClear=()=>new Promise((ok,no)=>{const r=tx('readwrite').clear();r.onsuccess=()=>ok();r.onerror=()=>no(r.error);});
+
+let shelf=[];                 /* {id,title,lang,pages:n,words,bgg} — no text */
+async function loadShelf(){
+  const all=await idbAll();
+  shelf=all.map(b=>({id:b.id,title:b.title,lang:b.lang,pages:b.pages.length,
+                     words:b.words,bgg:b.bgg||'',bytes:b.bytes||0}))
+           .sort((a,b)=>a.title.localeCompare(b.title,'cs'));
+}
+
+function buildLib(){
+  const L=$('libList');
+  $('libEmpty').classList.toggle('hide',shelf.length>0);
+  L.innerHTML=shelf.map(b=>`
+    <button class="book" data-open="${esc(b.id)}">
+      <span class="ico">📕</span>
+      <span style="flex:1;min-width:0">
+        <span class="t">${esc(b.title)}</span>
+        <span class="m">${t('nPages')(b.pages)} · ${t('nWords')(b.words)}
+          · <span class="badge" style="margin:0">${b.lang==='cs'?'🇨🇿 CZ':'🇬🇧 EN'}</span></span>
+      </span>
+    </button>`).join('');
+  L.querySelectorAll('[data-open]').forEach(n=>n.onclick=()=>openBook(n.dataset.open));
+}
+
+/* ===================== reading a rulebook in ===================== */
+let worker=null, jobs={}, jobSeq=0;
+function reader(){
+  if(worker)return worker;
+  worker=new Worker('./pdf-worker.js');
+  worker.onmessage=e=>{
+    const m=e.data||{}, j=jobs[m.id];
+    if(!j)return;
+    if(m.type==='progress')j.onp&&j.onp(m.page,m.of);
+    else if(m.type==='book'){j.ok(m.book);delete jobs[m.id];}
+    else if(m.type==='error'){j.no(new Error(m.message));delete jobs[m.id];}
+  };
+  worker.onerror=()=>{for(const k in jobs){jobs[k].no(new Error('reader failed'));delete jobs[k];}};
+  return worker;
+}
+function readPdf(buf,onp){
+  const id='j'+(++jobSeq);
+  return new Promise((ok,no)=>{ jobs[id]={ok:ok,no:no,onp:onp};
+    reader().postMessage({type:'read',id:id,buf:buf},[buf]); });
+}
+
+/* A file name is the only title there is, so clean it carefully: strip the
+   words every rulebook has, keep everything that distinguishes one file from
+   another, and never let two books end up with the same name — "qadesh_en" and
+   "qadesh_cz" are two different rulebooks and have to read as two. */
+function cleanTitle(name,taken){
+  const stem=name.replace(/\.pdf$/i,'').replace(/[_+]+/g,' ').replace(/\s{2,}/g,' ').trim();
+  let s=stem.replace(/\b(rules?|rulebook|pravidla|manual|v\d+(\.\d+)?)\b/gi,' ')
+            .replace(/\s{2,}/g,' ').trim();
+  if(!s)s=stem;
+  s=s.charAt(0).toUpperCase()+s.slice(1);
+  if(!taken||!taken.some(x=>x.toLowerCase()===s.toLowerCase()))return s;
+  return stem.charAt(0).toUpperCase()+stem.slice(1);     /* keep them apart */
+}
+
+$('pick').onchange=async e=>{
+  const files=[...e.target.files];
+  e.target.value='';
+  if(!files.length)return;
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    const where=files.length>1?` (${i+1}/${files.length})`:'';
+    $('importMsg').innerHTML=`<div class="note"><span class="sp"></span>${t('reading')} ${esc(f.name)}${where}</div>`;
+    try{
+      const buf=await f.arrayBuffer();
+      const book=await readPdf(buf,(page,of)=>{
+        $('importMsg').innerHTML=`<div class="note"><span class="sp"></span>${t('reading')} `+
+          `${esc(f.name)}${where} — ${t('page')} ${page}/${of}</div>`;
+      });
+      const rec={id:'b'+Date.now()+'-'+i,title:cleanTitle(f.name,shelf.map(x=>x.title)),bgg:'',
+        bytes:f.size,added:Date.now(),...book};
+      await idbPut(rec);
+      await loadShelf(); buildLib(); buildScope();
+      $('importMsg').innerHTML=`<div class="warn ok">${esc(rec.title)} — `+
+        `${t('nPages')(rec.pages.length)}, ${t('nWords')(rec.words)}`+
+        ` · ${rec.lang==='cs'?'🇨🇿':'🇬🇧'}</div>`;
+    }catch(err){
+      const why=err.message==='no-text'?t('noText'):err.message==='not-a-pdf'?t('notPdf'):esc(err.message);
+      $('importMsg').innerHTML=`<div class="warn bad"><b>${esc(f.name)}</b><br>${why}</div>`;
+    }
+  }
+};
+
+/* ===================== searching =====================
+   The index maps a word to the pages it is on, so choosing which pages to
+   look at costs nothing. Only those pages get read in full, and only then for
+   a snippet to show. That is what keeps a question quick once the shelf has
+   more than a handful of books on it. */
+let scopeId='';               /* '' = everything */
+function buildScope(){
+  $('scope').innerHTML=`<span class="badge ${scopeId?'':'on'}" data-s="">${t('searchAll')}</span>`+
+    shelf.map(b=>`<span class="badge ${scopeId===b.id?'on':''}" data-s="${esc(b.id)}">${esc(b.title)}</span>`).join('');
+  $('scope').querySelectorAll('[data-s]').forEach(n=>n.onclick=()=>{
+    scopeId=n.dataset.s; buildScope(); runSearch();
+  });
+}
+
+const tokensOf=q=>fold(q).split(/[^a-z0-9]+/).filter(w=>w.length>2);
+
+function snippet(line,toks,phrase){
+  const f=fold(line);
+  let at=phrase?f.indexOf(phrase):-1;
+  if(at<0)for(const w of toks){const i=f.indexOf(w);if(i>=0&&(at<0||i<at))at=i;}
+  if(at<0)at=0;
+  const from=Math.max(0,at-90), to=Math.min(line.length,at+190);
+  let s=esc((from?'… ':'')+line.slice(from,to)+(to<line.length?' …':''));
+  /* Fold-insensitive marking, so a query typed without diacritics still
+     highlights the word that has them. One pass only: marking twice nests the
+     tags and the second pass then matches inside them. */
+  const all=(phrase?[phrase]:[]).concat(toks).filter(Boolean)
+    .sort((a,b)=>b.length-a.length);
+  for(const w of all){
+    s=s.split(/(<[^>]*>)/).map(part=>{
+      if(part[0]==='<')return part;
+      let out='',i=0;
+      const pf=fold(part);
+      while(i<part.length){
+        const j=pf.indexOf(w,i);
+        if(j<0){out+=part.slice(i);break;}
+        out+=part.slice(i,j)+'<mark>'+part.slice(j,j+w.length)+'</mark>';
+        i=j+w.length;
+      }
+      return out;
+    }).join('');
+  }
+  return s;
+}
+
+let searchT=null;
+$('q').oninput=()=>{clearTimeout(searchT);searchT=setTimeout(runSearch,220);};
+$('q').onsearch=runSearch;
+
+async function runSearch(){
+  const q=$('q').value.trim();
+  const box=$('hits');
+  if(q.length<2){box.innerHTML='';return;}
+  const toks=tokensOf(q), phrase=fold(q);
+  if(!toks.length){box.innerHTML='';return;}
+  const books=scopeId?shelf.filter(b=>b.id===scopeId):shelf;
+  const out=[];
+  for(const meta of books){
+    const b=await idbGet(meta.id);
+    if(!b)continue;
+    const score={};
+    for(const w of toks){
+      for(const key in b.index){
+        if(key!==w&&key.indexOf(w)!==0)continue;      /* prefix: "bodov" finds "bodovani" */
+        for(const pg of b.index[key])score[pg]=(score[pg]||0)+(key===w?2:1);
+      }
+    }
+    for(const pg in score){
+      const page=b.pages[+pg-1];
+      if(!page)continue;
+      const head=(b.headings||[]).filter(h=>h.page===+pg)
+        .find(h=>toks.some(w=>fold(h.t).indexOf(w)>=0));
+      let best=null, bonus=0;
+      for(let li=0;li<page.lines.length;li++){
+        const l=page.lines[li], f=fold(l.t);
+        /* the heading is already named above the snippet; showing it again as
+           the snippet says the same thing twice, so take what follows it */
+        if(head&&l.t===head.t){
+          const next=page.lines.slice(li+1).find(x=>x.t.length>30);
+          if(next&&!best){best=next.t;bonus=2;}
+          continue;
+        }
+        if(toks.length>1&&f.indexOf(phrase)>=0){best=l.t;bonus=6;break;}
+        if(!best&&toks.some(w=>f.indexOf(w)>=0))best=l.t;
+      }
+      if(!best&&head)best=head.t;
+      if(!best)continue;
+      out.push({book:b.id,title:b.title,page:+pg,line:best,
+        score:score[pg]+bonus+(head?4:0),head:head?head.t:''});
+    }
+  }
+  out.sort((a,b)=>b.score-a.score);
+  const top=out.slice(0,40);
+  if(!top.length){
+    box.innerHTML=`<div class="card"><div class="note">${t('nothing')}</div>`+
+      `<div class="acts"><button class="btn" id="toBgg">${t('tryBgg')}</button></div></div>`;
+    $('toBgg').onclick=()=>bgg(scopeId);
+    return;
+  }
+  box.innerHTML=`<h2 class="sec">${t('hits')(out.length)}</h2>`+top.map((h,i)=>`
+    <button class="hit" data-h="${i}">
+      <span class="w">${esc(h.title)} · ${t('page')} ${h.page}${h.head?' · '+esc(h.head):''}</span>
+      <span class="s">${snippet(h.line,toks,toks.length>1?phrase:'')}</span>
+    </button>`).join('');
+  box.querySelectorAll('[data-h]').forEach(n=>n.onclick=()=>{
+    const h=top[+n.dataset.h];
+    openBook(h.book,h.page,$('q').value.trim());
+  });
+}
+
+/* ===================== the reader ===================== */
+let cur=null, curPage=1, mark='';
+async function openBook(id,page,hl){
+  cur=await idbGet(id);
+  if(!cur)return;
+  curPage=Math.min(Math.max(1,page||1),cur.pages.length);
+  mark=hl||'';
+  buildRead(); showView('vRead');
+}
+function buildRead(){
+  if(!cur){
+    $('readHead').innerHTML=`<div class="card"><div class="note">${t('emptyLib')}</div></div>`;
+    $('jump').innerHTML=''; $('pageBox').innerHTML=''; $('pager').innerHTML='';
+    return;
+  }
+  $('title').textContent=cur.title;
+  $('readHead').innerHTML=`<div class="card" style="margin-bottom:9px">
+      <div class="row"><span style="flex:1;min-width:0">
+        <b style="word-break:break-word">${esc(cur.title)}</b>
+        <div class="m note">${t('nPages')(cur.pages.length)} ·
+          ${cur.lang==='cs'?'🇨🇿 CZ':'🇬🇧 EN'}</div></span>
+        <button class="btn" id="bggBtn" style="min-height:40px">BGG</button>
+      </div></div>`;
+  $('bggBtn').onclick=()=>bgg(cur.id);
+
+  /* the spine of any rulebook: where setup, turns, the end and scoring are */
+  const names=T[UI].sections, seen={};
+  const chips=(cur.headings||[]).filter(h=>h.kind&&!seen[h.kind]&&(seen[h.kind]=1))
+    .map(h=>`<span class="badge" data-j="${h.page}">${esc(names[h.kind]||h.kind)} · ${h.page}</span>`).join('');
+  $('jump').innerHTML=chips;
+  $('jump').querySelectorAll('[data-j]').forEach(n=>n.onclick=()=>{curPage=+n.dataset.j;paintPage();});
+  paintPage();
+}
+function paintPage(){
+  const p=cur.pages[curPage-1]||{lines:[]};
+  const big=(cur.bodySize||0)*1.18;
+  const toks=mark?tokensOf(mark):[];
+  $('pageBox').innerHTML=p.lines.map((l,i)=>{
+    const body=toks.length?snippet(l.t,toks,''):esc(l.t);
+    return l.s>=big&&l.t.length<90
+      ? `<div class="h" style="font-size:${Math.min(22,13+ (l.s-(cur.bodySize||10)))}px">${body}</div>`
+      : `<p data-p="${i}">${body}</p>`;
+  }).join('')||`<div class="note">—</div>`;
+  $('pageBox').querySelectorAll('p[data-p]').forEach(n=>n.onclick=()=>pickPara(n,p.lines[+n.dataset.p].t));
+  $('pager').innerHTML=
+    `<button class="btn" id="pPrev"${curPage<=1?' disabled':''}>←</button>`+
+    `<span class="mid">${t('pageOf')(curPage,cur.pages.length)}</span>`+
+    `<button class="btn" id="pNext"${curPage>=cur.pages.length?' disabled':''}>→</button>`;
+  $('pPrev').onclick=()=>{if(curPage>1){curPage--;paintPage();scrollTo(0,0);}};
+  $('pNext').onclick=()=>{if(curPage<cur.pages.length){curPage++;paintPage();scrollTo(0,0);}};
+  if(toks.length){
+    const first=$('pageBox').querySelector('mark');
+    if(first)setTimeout(()=>first.scrollIntoView({block:'center',behavior:'smooth'}),120);
+  }
+}
+
+/* Tap a paragraph to have it in the other language. The rulebook stays as it
+   is; the translation sits under it, so the original is never replaced. */
+let selected=null;
+function pickPara(node,text){
+  if(selected&&selected!==node)selected.classList.remove('sel');
+  const already=node.nextElementSibling&&node.nextElementSibling.classList.contains('tr');
+  if(already){node.nextElementSibling.remove();node.classList.remove('sel');selected=null;return;}
+  node.classList.add('sel'); selected=node;
+  const box=document.createElement('div');
+  box.className='tr';
+  box.innerHTML=`<div class="lbl">${t('translating')}</div>`;
+  node.after(box);
+  translate(text,cur.lang==='cs'?'cs':'en',cur.lang==='cs'?'en':'cs').then(r=>{
+    box.innerHTML=`<div class="lbl">${esc(r.via)} · ${cur.lang==='cs'?'EN':'CZ'}</div>`+esc(r.text);
+  }).catch(e=>{
+    box.innerHTML=`<div class="lbl">—</div>${esc(e.message||'offline')}`;
+  });
+}
+
+/* ===================== translation, free and keyless =====================
+   The same three services Story teller uses, in the same order. None needs an
+   account; all of them are approximate, which is why the original paragraph
+   stays on screen right above the translation. */
+const RELAYS=[u=>u,
+  u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+  u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)];
+function withTimeout(ms){
+  const c=new AbortController(), id=setTimeout(()=>c.abort(),ms);
+  return {signal:c.signal,done:()=>clearTimeout(id)};
+}
+async function getJson(url,ms){
+  const t=withTimeout(ms||9000);
+  try{
+    const r=await fetch(url,{signal:t.signal});
+    if(!r.ok)throw new Error('http '+r.status);
+    return await r.json();
+  }finally{ t.done(); }
+}
+/* Split on sentence ends by hand. A look-behind would read better and an
+   iPhone SE 1st generation, stuck on iOS 15, cannot parse one — the whole
+   script would fail to load. */
+function sentences(text){
+  const out=[]; let at=0;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(c!=='.'&&c!=='!'&&c!=='?'&&c!=='…')continue;
+    let j=i+1;
+    while(j<text.length&&(text[j]==='.'||text[j]==='"'||text[j]==='”'||text[j]===')'))j++;
+    if(j>=text.length||/\s/.test(text[j])){ out.push(text.slice(at,j)); at=j; i=j; }
+  }
+  if(at<text.length)out.push(text.slice(at));
+  return out.map(s=>s.trim()).filter(Boolean);
+}
+function chunks(text,max){
+  const out=[]; let cur='';
+  for(const part of sentences(text)){
+    if((cur+' '+part).trim().length>max){ if(cur)out.push(cur.trim()); cur=part; }
+    else cur=(cur?cur+' ':'')+part;
+  }
+  if(cur.trim())out.push(cur.trim());
+  return out.length?out:[text];
+}
+const TRANSLATORS=[
+ {name:'MyMemory',max:450,run:async(s,from,to)=>{
+   const d=await getJson('https://api.mymemory.translated.net/get?q='+encodeURIComponent(s)+
+     '&langpair='+from+'|'+to);
+   const r=d&&d.responseData&&d.responseData.translatedText||'';
+   if(!r||/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(r))throw new Error('quota');
+   return r;
+ }},
+ {name:'Lingva',max:900,run:async(s,from,to)=>{
+   const d=await getJson('https://lingva.ml/api/v1/'+from+'/'+to+'/'+encodeURIComponent(s));
+   if(!d||!d.translation)throw new Error('empty');
+   return d.translation;
+ }},
+ {name:'Google',max:1200,run:async(s,from,to)=>{
+   const u='https://translate.googleapis.com/translate_a/single?client=gtx&sl='+from+
+     '&tl='+to+'&dt=t&q='+encodeURIComponent(s);
+   for(const relay of RELAYS){
+     try{
+       const d=await getJson(relay(u),11000);
+       const txt=(d&&d[0]||[]).map(x=>x&&x[0]||'').join('');
+       if(txt)return txt;
+     }catch(e){}
+   }
+   throw new Error('blocked');
+ }}
+];
+const trCache=JSON.parse(localStorage.getItem('rc.tr.v1')||'{}');
+const trKey=(s,from,to)=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return from+to+h;};
+async function translate(text,from,to){
+  const key=trKey(text,from,to);
+  if(trCache[key])return trCache[key];
+  if(!navigator.onLine)throw new Error(UI==='cs'?'Bez signálu':'No connection');
+  let last=null;
+  for(const tr of TRANSLATORS){
+    try{
+      const parts=chunks(text,tr.max), done=[];
+      for(const part of parts){ done.push(await tr.run(part,from,to)); if(parts.length>1)await sleep(120); }
+      const res={text:done.join(' '),via:tr.name};
+      trCache[key]=res;
+      const keys=Object.keys(trCache);
+      if(keys.length>400)delete trCache[keys[0]];
+      try{ localStorage.setItem('rc.tr.v1',JSON.stringify(trCache)); }catch(e){}
+      return res;
+    }catch(e){ last=e; }
+  }
+  throw last||new Error('offline');
+}
+
+/* ===================== BoardGameGeek =====================
+   When the rulebook does not cover it, the people who argued about it for ten
+   years do. BGG's own pages need no key to read, so this hands the question
+   over rather than pretending to answer it. */
+function bgg(bookId){
+  const b=shelf.find(x=>x.id===bookId)||(cur?{title:cur.title,bgg:cur.bgg}:null);
+  const url=b&&b.bgg
+    ? 'https://boardgamegeek.com/boardgame/'+encodeURIComponent(b.bgg)+'/forums/0'
+    : 'https://boardgamegeek.com/geeksearch.php?action=search&objecttype=boardgame&q='+
+      encodeURIComponent((b&&b.title||'')+' '+($('q').value||''));
+  open(url,'_blank','noopener');
+}
+
+/* ===================== housekeeping ===================== */
+async function storeInfo(){
+  const mb=shelf.reduce((a,b)=>a+(b.words*6),0)/1048576;
+  let extra='';
+  try{
+    if(navigator.storage&&navigator.storage.estimate){
+      const e=await navigator.storage.estimate();
+      extra=` (${(e.usage/1048576).toFixed(0)} / ${(e.quota/1048576).toFixed(0)} MB)`;
+    }
+  }catch(e){}
+  $('storeInfo').innerHTML=t('stored')(shelf.length,mb.toFixed(1))+extra;
+}
+$('wipe').onclick=async()=>{
+  if(!confirm(t('wipeSure')))return;
+  await idbClear(); cur=null; await loadShelf();
+  buildLib(); buildScope(); buildRead(); storeInfo();
+  toast(UI==='cs'?'Smazáno':'Deleted');
+};
+
+/* ===================== start ===================== */
+(async()=>{
+  try{
+    await open_();
+    await loadShelf();
+  }catch(e){
+    toast(UI==='cs'?'Úložiště se nepodařilo otevřít':'Could not open storage',5000);
+  }
+  paintLang();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  if('serviceWorker'in navigator)
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
