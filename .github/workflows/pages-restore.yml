@@ -48,6 +48,12 @@ jobs:
           ref: Story_Teller
           path: story
         continue-on-error: true
+      - name: The Rules coach branch
+        uses: actions/checkout@v4
+        with:
+          ref: Rules_coach
+          path: rules
+        continue-on-error: true
       - name: Put the apps back
         run: |
           if [ ! -d site/.git ]; then
@@ -59,14 +65,16 @@ jobs:
             rm -rf "site/$2"
             cp -r "$1" "site/$2"
             rm -rf "site/$2/worker"      # Cloudflare's, not the site's
+            find "site/$2" -iname '*.pdf' -delete   # never publish a rulebook
           }
           copy galaxy/app app
           copy galaxy/Galaxy_App_off Galaxy_App_off
           copy story/storyteller storyteller
+          copy rules/rules rules
           cd site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app Galaxy_App_off storyteller
+          git add app Galaxy_App_off storyteller rules
           if git diff --cached --quiet; then
             echo "the apps are already on the site, untouched"
             exit 0
@@ -83,3 +91,4 @@ jobs:
           echo "galaxy   https://smao41-online.github.io/Board-Games/app/"
           echo "snapshot https://smao41-online.github.io/Board-Games/Galaxy_App_off/"
           echo "story    https://smao41-online.github.io/Board-Games/storyteller/"
+          echo "rules    https://smao41-online.github.io/Board-Games/rules/"

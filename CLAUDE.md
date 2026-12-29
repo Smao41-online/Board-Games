@@ -37,8 +37,10 @@ the step-by-step maintenance procedures; use it for any change to this project.
   It rebuilds gh-pages with `checkout --orphan` + force push, which **deletes
   the phone apps** (`app/`, `Galaxy_App_off/`, `storyteller/`) that other
   branches copy in.
-- `pages-restore.yml` — puts those three folders back after any `pages.yml`
-  run, and every six hours. **It must stay on this (default) branch**: GitHub
+- `pages-restore.yml` — puts the phone apps' folders (`app/`, `Galaxy_App_off/`,
+  `storyteller/`, `rules/`) back after any `pages.yml` run, and every six hours.
+  It also strips any PDF before publishing: the Rules coach branch holds no
+  rulebooks, and must never start to. **It must stay on this (default) branch**: GitHub
   reads `schedule` and `workflow_run` triggers only from the default branch, so
   the same file on an app branch does nothing. See invariant 0d.
 
