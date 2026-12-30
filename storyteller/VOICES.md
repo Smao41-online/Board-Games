@@ -6,29 +6,54 @@ out of that, and the app will use both: whichever is available, best first.
 
 | | Voice | Account | Signal | Cost |
 |---|---|---|---|---|
-| **1 · In the phone** | **Jirka**, neural, male | none | **none, ever** | ~90 MB once |
+| **1 · In the phone** | **Jirka** ♂ + **Kasandra** ♀, neural | none | **none, ever** | ~63 MB each |
 | **2 · Azure** | **Vlasta** ♀ + **Antonín** ♂, neural | Azure + Cloudflare | every new line | free to 500k chars/month |
 
-With both set up the app takes Azure when there is signal and Jirka when there
-is not. With neither, it falls back to Zuzana and says so.
+English words inside a Czech line — a game's title — are read by the phone's
+own English voice in every case, which needs no setting up and no download.
+
+With both set up the app takes Azure when there is signal and the voices in the
+phone when there is not. With neither, it falls back to Zuzana and says so.
 
 ---
 
-## 1 · The voice that lives in the phone — nothing to sign up for
+## 1 · The voices that live in the phone — nothing to sign up for
 
-Open Story teller → **ⓘ** → **Stáhnout hlas**. On WiFi it takes a few minutes:
-about 90 MB, of which 60 MB is the voice itself and the rest is the machinery
-(the ONNX runtime and espeak-ng, both compiled to WebAssembly). Then press
-**Zkusit** to hear him.
+Open Story teller → **ⓘ** → **Stáhnout**, once per voice. There are **two**,
+and they are **separate downloads**: about 63 MB each, plus ~30 MB of shared
+machinery the first time (the ONNX runtime and espeak-ng, both compiled to
+WebAssembly). On WiFi each takes a few minutes. Then press **Zkusit** to hear
+them.
+
+| | | |
+|---|---|---|
+| **Jirka** | male | `cs_CZ-jirka-medium`, 63.4 MB |
+| **Kasandra** | female | `cs_CZ-kasandra-medium`, 63.5 MB |
+
+Both are from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices)
+and they are the only two Czech voices published for Piper.
 
 After that it is **completely offline** — a board game shop with no signal, a
 cellar, a plane. Nothing is sent anywhere, because nothing leaves the phone.
 
-What you get is **Jirka**, the only Czech voice published for Piper, and he is a
-man. The ♀ variants are Jirka resampled upward, which the app labels
-`zvýšený tón` — the exact mirror of what Zuzana has to do for the ♂ ones.
-It is the honest limit of free Czech speech right now: one woman from Apple,
-one man from Piper.
+**One is enough.** With only Jirka there, the ♀ characters are Jirka resampled
+upward and the app says `zvýšený tón`; with only Kasandra, the ♂ ones are her
+dropped, `snížený tón`. Download both and every character reads in a real
+voice of its own sex, and the badge drops the qualifier.
+
+**Only one is held in memory at a time**, so the first card after changing the
+reader's sex waits a few seconds for the other model to load. Two 63 MB models
+live at once is more than an iPhone SE will put up with, and a story never
+changes voice part-way, so the swap is paid for rarely.
+
+They are not interchangeable under the hood. Measured on the same four
+sentences at each model's own default settings, **Jirka says about 11.1
+characters a second and Kasandra 15.3** — she is the brisker reader by nearly
+two fifths, despite her config's `length_scale` of 1.2 against his 1.0, because
+that number normalises each voice to its own natural tempo rather than to the
+other's. Every character therefore slows her down where it speeds him up, and
+she is played about 2 dB quieter so the story does not jump in loudness when
+the reader changes sex.
 
 Speed: on the machine this was built on it makes about **four seconds of speech
 per second of thinking**, and the first sentence starts ~1.4 s after the tap
@@ -36,10 +61,24 @@ while the next one is already being made. A phone's processor is slower —
 several seconds before the first sentence on an older iPhone would not be
 surprising. That is the price of no account and no signal.
 
-**It needs the ~90 MB kept.** iOS can clear a web app's storage if the phone
-runs short, and the app would then have to fetch it again. Keeping Story teller
-on the Home Screen and opening it now and then is enough to prevent that in
-practice.
+**It needs the megabytes kept.** iOS can clear a web app's storage if the phone
+runs short, and the app would then have to fetch them again. Keeping Story
+teller on the Home Screen and opening it now and then is enough to prevent that
+in practice.
+
+---
+
+## 1b · English titles — already working, nothing to do
+
+Piper has English voices too, but that would be another 60 MB for a handful of
+words, and every iPhone already carries a good English voice. So an English run
+inside a Czech clause goes to the Web Speech API instead: **en-GB** if the
+phone has one, otherwise any English voice, matched to the character's sex
+where the names allow it (Daniel, Arthur, Oliver ♂ · Serena, Samantha, Kate ♀).
+
+It costs nothing, needs no download and works offline. The only setting that
+affects it is which English voices iOS has installed —
+**Nastavení → Přístupnost → Mluvený obsah → Hlasy → Angličtina**.
 
 ---
 

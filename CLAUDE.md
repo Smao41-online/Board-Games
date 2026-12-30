@@ -10,8 +10,8 @@ and the Galaxy App is `Galaxy_App`. Do not re-add galaxy files here.
 
 | File | Role |
 |---|---|
-| `storyteller/index.html` | **the whole app** — four screens, three voice engines, OCR, translation, history. Everything is inline. |
-| `storyteller/piper-worker.js` | the offline voice: espeak-ng (wasm) → phoneme ids → VITS model (onnx) → samples. Off the main thread because inference takes seconds. |
+| `storyteller/index.html` | **the whole app** — four screens, three voice engines, the Czech/English segmenter, OCR, translation, history. Everything is inline. |
+| `storyteller/piper-worker.js` | the offline voices: espeak-ng (wasm) → phoneme ids → VITS model (onnx) → samples. Off the main thread because inference takes seconds. Holds **two** Czech models, one in memory at a time. |
 | `storyteller/sw.js` | offline shell; caches the recognition engine and the voice machinery from jsdelivr, never a translation. |
 | `storyteller/worker/worker.js` | Cloudflare Worker holding the Azure key. Deployed with wrangler, **not** served from the site. |
 | `storyteller/VOICES.md` | how to set up each voice engine. |
@@ -21,14 +21,21 @@ and the Galaxy App is `Galaxy_App`. Do not re-add galaxy files here.
 1. **Azure** (`cloudReady()`) — Vlasta ♀ / Antonín ♂, real neural Czech, via the
    relay. Needs a Microsoft account; the user's sign-up is refused
    (`AADSTS90123`), so this is configured-but-unused for them.
-2. **Piper** (`piperReady()`) — Jirka, neural, **in the phone**, no account, no
-   signal. ~90 MB once. The only Czech Piper voice, and male: ♀ is him
-   resampled up, labelled `zvýšený tón`.
+2. **Piper** (`piperReady()`) — Jirka ♂ and Kasandra ♀, neural, **in the
+   phone**, no account, no signal. ~63 MB each, **downloaded separately**
+   (`piperFor(sex)` says which one will speak and whether it is a shift).
+   With one only, the other sex is that voice resampled and labelled
+   `zvýšený tón` / `snížený tón`; with both, no qualifier.
 3. **The phone's own voice** — Zuzana, compact, the one the user disliked.
    Always there, always the last resort.
 
 `play(text, who, hostId)` is the single way in and falls through the list; the
 badge names whoever actually spoke, including after a mid-story failure.
+
+**English runs go to the phone's English voice in every case**, including
+inside an Azure or Piper clause — `langRuns(clause)` cuts the clause and the
+engine loops over the runs, so the loop is *inside* the clause and the
+highlight stays per-clause.
 
 ## Hard-won invariants
 
@@ -53,6 +60,37 @@ badge names whoever actually spoke, including after a mid-story failure.
 9. **Only the issue text is read, never attachments** — same rule as the galaxy.
 10. The user opens the app from the live URL, not a file, because the camera
     needs https.
+11. **A Piper voice's `length_scale` default says nothing about how fast it is
+    next to another voice** — it normalises that voice to its own tempo.
+    Measured on the same four lines at their own defaults: **Jirka 11.1
+    characters/s, Kasandra 15.3**, though his default is 1.0 and hers 1.2. So
+    the page sends `lengthMul` / `noiseWMul` *multipliers* and the worker
+    applies them to whichever model is speaking; absolute scales tuned against
+    one voice make the other drag or gabble. Re-measure before re-tuning
+    (`t3-pace`-style: synthesise the same lines, divide characters by seconds).
+12. **One ONNX session in memory at a time.** Two 63 MB models is ~130 MB of
+    live tensors and an iPhone SE will not have it; `ensure(id)` releases the
+    old session first. A story never changes voice part-way, so the swap costs
+    a few seconds only when the reader's sex changes.
+13. **The worker must serialise its jobs** (a promise chain, `serial()`). The
+    page prefetches a clause ahead, so without it a synth for one voice can
+    race a session swap for the other.
+14. **`stopSpeech()` stops the source, which kills its `onended`** — so the
+    resolver of the `playBuffer` the reader is awaiting has to be called by
+    hand, or the loop sits on that promise for ever and `play().then(…)` never
+    runs. This was wrong from the start and only showed up under test.
+15. **Kasandra is recorded ~2 dB hotter than Jirka**; without a per-voice gain
+    the story jumps in loudness when the reader changes sex.
+16. **Bump the `SHELL` cache name whenever `index.html` and `piper-worker.js`
+    must land together.** The shell is cache-first with a refresh behind it, so
+    without a bump the first open after a deploy pairs a new page with an old
+    worker — different message protocol, silent failure.
+17. **English detection needs two independent signals, never capitalisation
+    alone** — Czech proper nouns are capitalised too. And the obvious letter
+    rules are not all safe: `ck` is everywhere in Czech (`-cký`), so it only
+    counts at the end of a word; `sh` is a real cluster (`shoda`) and `x`
+    lives in loanwords (`text`), so both are weak. `th` and `oo` really are
+    absent. A false positive is worse than a miss.
 
 ## Deploy
 
@@ -76,4 +114,16 @@ carried a cron for six months that never fired.
 - `ctx.route()` disables Chromium's HTTP cache, so never measure bandwidth
   while intercepting.
 - The sandbox needs `cdn.jsdelivr.net`, `huggingface.co` and
-  `us.aws.cdn.hf.co` allowed to test the voice for real.
+  `us.aws.cdn.hf.co` allowed to test the voice for real. Both models download
+  in under ten seconds there; **do download them and synthesise for real**.
+- Use `chromium.launchPersistentContext` with a fixed profile directory so the
+  126 MB of models is paid for once across test runs.
+- **The service worker will serve the page you just edited from its cache.**
+  Reload until a constant you changed is the one running, or the test is
+  measuring the previous version — this quietly invalidated a whole round of
+  tuning numbers once.
+- `speechSynthesis` alone is not enough to stub: Chromium refuses a plain
+  object for `utterance.voice`, so `SpeechSynthesisUtterance` needs a stub too
+  (`Object.defineProperty` again).
+- The segmenter is pure and testable in node: slice `function clauses(` to the
+  `speaking` banner out of the extracted script and `require` it.
