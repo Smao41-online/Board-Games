@@ -31,6 +31,30 @@ A character is not only a pitch setting. The text is cut into clauses and the
 app chooses the **silence between them** — 560 ms for the dramatic reader,
 120 ms for the funny one. That timing is most of what the ear actually hears.
 
+## English words inside the Czech
+
+A card keeps the game's title in English on purpose, and a Czech voice spelling
+out `Ticket to Ride` with Czech phonetics is painful. So each clause is cut
+once more, into runs of one language, and the English runs are handed to the
+phone's own **English** voice (en-GB first — the table has UK players at it)
+while the Czech ones stay with whichever Czech engine is reading. The badge
+says `🇬🇧 názvy anglicky` when a card has any.
+
+> Zahraj kartu **"Ticket to Ride"** a posuň se o dvě pole.
+> ⟶ Czech voice · *English voice* · Czech voice
+
+It errs towards Czech, deliberately: reading a Czech word in English sounds far
+worse than missing an English one. A run turns English only when **two**
+independent signals agree — it is in quotes, it is capitalised mid-sentence, it
+contains letters Czech does not use (`w`, `q`, `th`, `oo`, `ee`, `ay`…), or it
+is a word that only ever belongs to English — and only when nothing in it
+carries a Czech diacritic. Capitalisation alone never does it, because Czech
+proper nouns are capitalised too: *Praha* and *Jan Novák* stay Czech. So
+`"Pandemic"` in quotes is read in English, a bare `Pandemic` is not.
+
+If the whole line is English — which is what happens when no translator
+answered and the original is being read — all of it goes to the English voice.
+
 ### Three engines
 
 **The phone's own voice** is what it starts with, and on an iPhone that means
@@ -41,21 +65,30 @@ otherwise. iOS does offer an Enhanced download
 (**Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština**) but Safari
 generally does not hand it to a web page.
 
-**Jirka, in the phone** — a neural Czech male voice that runs on the device
-itself: no account, no key, **no signal, ever**. ⓘ → **Stáhnout hlas**, ~90 MB
-once over WiFi, and after that the app can read a card in a shop with no bars
-at all. He is the only Czech voice published for Piper, so ♀ is Jirka resampled
-upward (`zvýšený tón`) — the mirror of what Zuzana does for ♂. It thinks for a
-second or two per sentence, with the next one always being made while the
-current one plays.
+**Jirka ♂ and Kasandra ♀, in the phone** — two neural Czech voices that run on
+the device itself: no account, no key, **no signal, ever**. ⓘ → **Stáhnout**,
+~63 MB each (plus ~30 MB of shared machinery the first time), over WiFi; after
+that the app can read a card in a shop with no bars at all.
+
+They are **downloaded separately** and one is enough: with only one there, the
+other sex is that voice resampled, labelled `zvýšený tón` / `snížený tón`, as
+it has always been. With both, each sex reads in a real voice of its own and
+the label says simply *Jirka* or *Kasandra*.
+
+Only one of the two is held in memory at a time, so changing the reader's sex
+costs a few seconds while the other model loads — a story never changes voice
+part-way, and two models at once is more than a small phone will stand. Each
+sentence takes a second or two to think about, with the next one always being
+made while the current one plays.
 
 **Vlasta and Antonín, from Azure** — a real Czech woman and man, the best of
 the three, free at the volume a game night uses, but they need a Microsoft
 account that can create an Azure subscription (and a Cloudflare Worker to hold
 the key, because a shareable page cannot). **See [VOICES.md](VOICES.md)**.
 
-With both set up the app takes Azure when there is signal and Jirka when there
-is not. With neither, Zuzana. The badge always names who actually read.
+With both set up the app takes Azure when there is signal and the voices in
+the phone when there is not. With neither, Zuzana. The badge always names who
+actually read.
 
 With a neural engine the app also:
 
@@ -73,7 +106,8 @@ With a neural engine the app also:
 | Reading text from the picture | ~4 MB the first time (the engine), then never again |
 | Translating | **every time** — unless that card is already in Historie |
 | Speaking, phone voice | never, it is on the phone |
-| Speaking, Jirka | ~90 MB once, then never again |
+| Speaking, Jirka / Kasandra | ~63 MB each, once, then never again |
+| Speaking an English title | never, it is the phone's own English voice |
 | Speaking, Azure voices | the first time a clause is read; cached after that |
 
 Translation tries three free services in turn — MyMemory, Lingva, then Google
@@ -92,6 +126,11 @@ down. None of them needs a key or an account.
   is always one tap away under *Původní text*.
 - **English by default.** German, French and Polish can be chosen on the
   transcript screen.
+- **An English title is only found when it announces itself.** In quotes, or
+  capitalised with a tell-tale letter in it. A bare `Ticket to Ride` with no
+  quotes is read in Czech — the alternative, guessing, would mangle Czech names
+  instead, which is worse. Putting the title in quotes in the transcript (step
+  3) is enough to fix any particular card.
 - Czech cards need no translation and are not the point of this app; scan them
   and the translator will mostly hand the text back unchanged.
 

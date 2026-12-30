@@ -84,6 +84,16 @@ h2.sec{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:var(--
 .btn[disabled]{opacity:.45;pointer-events:none}
 .acts{display:flex;gap:9px;margin-top:12px}
 .acts .btn{flex:1}
+/* one downloadable voice: who it is on top, what you can do with it below —
+   the two buttons will not fit beside the name on a 4-inch screen */
+.pipv{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:10px 11px;margin-bottom:9px
+}
+.pipv .top{display:flex;align-items:center;gap:10px}
+.pipv .acts{margin-top:9px}
+.pipv .btn{padding:10px 12px;font-size:14px}
+.pipv.got{border-color:rgba(126,231,170,.42);background:rgba(126,231,170,.07)}
 
 /* ---------- camera ---------- */
 #camWrap{position:relative;border-radius:var(--r);overflow:hidden;background:#000;aspect-ratio:3/4}
@@ -247,15 +257,13 @@ nav button.on{color:var(--gold)}
     <section class="view" id="vSet">
       <h2 class="sec">Hlas a zvuk</h2>
       <div id="engineBox"></div>
-      <h2 class="sec" style="margin-top:16px">Hlas v telefonu (Jirka)</h2>
-      <div class="note" style="margin-bottom:8px">
-        Neuronový český mužský hlas, který běží přímo v telefonu — <b>bez účtu, bez signálu</b>.
-        Stáhne se jednou, <b>≈ 90 MB</b>, takže jedině na WiFi. ♀ varianta je Jirka se zvýšeným tónem.
+      <h2 class="sec" style="margin-top:16px">Hlasy v telefonu</h2>
+      <div class="note" style="margin-bottom:10px">
+        Neuronové české hlasy přímo v telefonu — <b>bez účtu, bez signálu</b>.
+        <b>Dva, a stahují se zvlášť</b> (napoprvé k tomu ≈&nbsp;30 MB společné mechaniky),
+        takže jedině na WiFi. <b>Stačí i jeden</b>: druhý rod se pak udělá posunem tónu.
       </div>
-      <div class="acts">
-        <button class="btn primary" id="pipGet">Stáhnout hlas</button>
-        <button class="btn ghost" id="pipTry">Zkusit</button>
-      </div>
+      <div id="pipRows"></div>
       <div id="pipMsg" style="margin-top:10px"></div>
 
       <h2 class="sec" style="margin-top:18px">Neuronové hlasy (Azure)</h2>
@@ -378,14 +386,55 @@ function pickVoice(sex){
           why:base.name+(sex==='m'?' · snížený tón':'')};
 }
 
+/* The English voice for a game title. Piper has English voices too, but that
+   is another 60 MB for a handful of words, and every iPhone already carries a
+   good one — en-GB first, because the table has UK players at it. */
+const EN_LANG=/^en(-|_|$)/i;
+const EN_MALE=/(daniel|arthur|oliver|james|alex|fred|gordon|aaron|rishi|george|tom\b|male)/i;
+const EN_FEMALE=/(samantha|serena|martha|kate|karen|moira|tessa|fiona|victoria|allison|ava|susan|zoe|google uk english female|female)/i;
+function enVoice(sex){
+  if(!voices.length)loadVoices();
+  const en=voices.filter(v=>EN_LANG.test(v.lang||''));
+  if(!en.length)return null;
+  const gb=en.filter(v=>/^en[-_]?gb/i.test(v.lang||''));
+  const pool=gb.length?gb:en;
+  const want=sex==='m'?EN_MALE:EN_FEMALE;
+  const named=pool.find(v=>want.test(v.name||''))||en.find(v=>want.test(v.name||''));
+  if(named)return {voice:named,lift:1};
+  const base=pool.find(v=>v.localService)||pool[0];
+  /* No voice of that sex: shift the one there is, the same bargain the Czech
+     side makes, and small enough not to turn it into a cartoon. */
+  const other=sex==='m'?EN_FEMALE:EN_MALE;
+  const known=other.test(base.name||'');
+  return {voice:base,lift:known?(sex==='m'?.84:1.14):1};
+}
+
 let chosen=lsGet(LS_VOICE,null);         /* {key:'drama',sex:'f'} */
 const CLOUD_NAMES={f:'Vlasta',m:'Antonín'};
-var engineUsed=null;              /* null = not tried yet, 'Azure', 'telefon' */
+var engineUsed=null;              /* null = not tried yet, 'Azure', 'piper', 'telefon' */
+/* Jirka ♂ and Kasandra ♀ — the two Czech voices published for Piper. Each is
+   downloaded on its own, so the phone may carry one, both or neither; with
+   only one, the other sex is still that voice shifted, and the label says so
+   instead of pretending there is a second person in there. */
+const PIPER={ jirka:{label:'Jirka',sex:'m',gain:1}, kasandra:{label:'Kasandra',sex:'f',gain:.85} };
+const PIPER_FOR={f:'kasandra',m:'jirka'};
+function piperFor(sex){
+  const want=PIPER_FOR[sex]||'jirka';
+  if(pwHave[want])return {id:want,shift:false};
+  const other=want==='jirka'?'kasandra':'jirka';
+  if(pwHave[other])return {id:other,shift:true};
+  return null;
+}
+function piperLabel(pf){
+  return PIPER[pf.id].label
+    +(pf.shift?(PIPER[pf.id].sex==='m'?' · zvýšený tón':' · snížený tón'):'');
+}
 function voiceWho(sex){
-  if(engineUsed==='Jirka')return 'Jirka'+(sex==='f'?' · zvýšený tón':'')+' · v telefonu';
+  const pf=piperFor(sex);
+  if(engineUsed==='piper'&&pf)return piperLabel(pf)+' · v telefonu';
   if(cloudReady()&&engineUsed!=='telefon')return CLOUD_NAMES[sex]+' · neuronový';
   if(cloudReady()&&engineUsed==='telefon')return pickVoice(sex).why+' · relay neodpověděl';
-  if(piperReady()&&engineUsed!=='telefon')return 'Jirka'+(sex==='f'?' · zvýšený tón':'')+' · v telefonu';
+  if(pf&&engineUsed!=='telefon')return piperLabel(pf)+' · v telefonu';
   return pickVoice(sex).why;
 }
 function buildVoiceList(){
@@ -405,9 +454,14 @@ function buildVoiceList(){
       <button class="try" data-try="${k}" aria-label="Ukázka">▶︎</button>
     </div>`).join('');
   const cs=czVoices();
+  const pf=piperFor('f'), pm=piperFor('m');
   $('voiceNote').innerHTML=cloudReady()
     ? `Čte <b>Vlasta</b> (♀) a <b>Antonín</b> (♂) — neuronové hlasy. `
       +`<button class="try" id="toSet" style="width:auto;height:auto;border:none;background:none;padding:0">nastavení ⚙︎</button>`
+    : piperReady()
+    ? `Čte <b>${esc(piperLabel(pf))}</b> (♀) a <b>${esc(piperLabel(pm))}</b> (♂) — přímo v telefonu.`
+      +(pwHave.jirka&&pwHave.kasandra?'':' Druhý hlas se dá dostáhnout. ')
+      +` <button class="try" id="toSet" style="width:auto;height:auto;border:none;background:none;padding:0">nastavení ⚙︎</button>`
     : (cs.length
       ? `Hlasy v tomto telefonu: <b>${esc(cs.map(v=>v.name).join(', '))}</b>.`
         +(cs.some(v=>MALE_HINT.test(v.name))?'':' Mužská varianta se udělá snížením tónu — iPhone český mužský hlas nemá.')
@@ -452,12 +506,193 @@ function clauses(text){
   return out.length?out:[{t:s,soft:false}];
 }
 
+/* ===================== Czech, with English inside it =====================
+   A card keeps the game's title in English on purpose — `Zahraj kartu
+   "Ticket to Ride" a posuň se o dvě pole.` — and a Czech voice spelling that
+   out letter by Czech letter is exactly what the user complained about. So a
+   clause is cut once more, into runs of one language, and each run goes to a
+   voice that can say it.
+
+   The rule leans towards Czech on purpose: reading a Czech word in English is
+   worse than missing an English one. A run turns English only when **two**
+   independent signals agree and nothing in it carries a Czech diacritic —
+   capitalisation alone never does it, because Czech proper nouns are
+   capitalised too.
+
+   Signals: Q inside quotes · C a capitalised word that does not start the
+   sentence · P letters that are rare or illegal in Czech · F a word that only
+   ever belongs to English. Written without look-behind, which an iPhone SE on
+   iOS 15 cannot parse at all. */
+const CZ_DIA=/[áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/;
+const LETTER='0-9A-Za-zÀ-ÖØ-öø-ž';
+const WORD_RE=new RegExp('['+LETTER+"'’]+",'g');
+const HAS_LETTER=new RegExp('['+LETTER+']');
+const UPPER=/^[A-ZÀ-ÖØ-Þ]/;
+/* Czech essentially never contains th or oo; w and q are not in its alphabet. */
+const EN_STRONG=[/th/,/oo/,/ee/,/ay/,/ey/,/wh/,/igh/,/ough/,/w/,/q/];
+/* Weaker: sh is a real Czech cluster (shoda), x lives in its loanwords (text),
+   and -cký makes ck common — hence ck only at the end of a word. */
+const EN_WEAK=[/sh/,/ck$/,/x/,/(bb|cc|dd|ff|gg|ll|mm|nn|pp|rr|ss|tt|zz)/];
+const EN_WORDS=new RegExp('^('+[
+  'the','of','and','with','for','from','your','yours','you','this','that','these','those',
+  'which','what','who','whose','when','where','were','was','are','than','then','they','their',
+  'there','into','onto','about','after','before','between','during','each','every','other',
+  'another','both','any','all','more','only','also','just','even','such','many','much','few',
+  'first','second','third','next','last','new','old','big','small','high','low','up','down',
+  'out','off','over','under','again','once','twice','player','players','card','cards','game',
+  'games','turn','turns','round','rounds','point','points','draw','play','move','win','lose',
+  'take','give','put','get','roll','dice','die','token','tokens','board','tile','tiles',
+  'rule','rules','ride','ticket','way','war','world','king','queen','lord','ring','rings',
+  'island','city','town','road','train','trains','deck','hand','score','wild','quest'
+].join('|')+')$');
+/* Words that join an English title without being evidence either way — "to" is
+   also a Czech word, so it must not veto the run it sits in. */
+const EN_JOIN=/^(to|of|the|and|a|in|on|at|for|or|de|van|von|la|le|el|du|da|di|del|dos)$/i;
+/* Diacritic-free Czech that would otherwise be dragged into an English run. */
+const CZ_WORDS=new RegExp('^('+[
+  'je','jsi','jsem','jsou','se','si','ta','ten','ty','tu','na','do','od','po','za','ze','ve',
+  'ke','ks','pro','pak','ale','tak','jak','co','kdo','kde','uz','jen','jako','nic','ano','ne',
+  'hra','hru','hry','hre','karta','kartu','karty','karet','hrac','hraci','bod','body','bodu',
+  'pole','tah','tahu','kolo','kola','svuj','svou','sve','mas','mam','dej','vezmi','dva','dve',
+  'tri','pet','sest','deset','sto','most','den','dny','led','sen','rod','lov','nos','pes',
+  'ruka','ruku','noha','nohu','oko','ucho','mimo','okolo','znovu','potom','soused','zacni'
+].join('|')+')$');
+
+function langRuns(text){
+  const s=String(text==null?'':text);
+  /* 1 · words and the punctuation between them, in order */
+  const toks=[]; let last=0, m;
+  WORD_RE.lastIndex=0;
+  while((m=WORD_RE.exec(s))){
+    if(m.index>last)toks.push({k:'s',raw:s.slice(last,m.index)});
+    toks.push({k:'w',raw:m[0]});
+    last=m.index+m[0].length;
+  }
+  if(last<s.length)toks.push({k:'s',raw:s.slice(last)});
+  const ws=toks.filter(t=>t.k==='w');
+  if(!ws.length)return [{lang:'cs',t:s}];
+
+  /* 2 · who is inside quotes, and who starts a sentence. „ opens in Czech and
+     “ closes it; in English it is the other way round, so a mark that can do
+     both is read as a closer while a quote is open. */
+  let q=false, sent=true;
+  for(const t of toks){
+    if(t.k==='s'){
+      for(let i=0;i<t.raw.length;i++){
+        const ch=t.raw[i];
+        if(q){ if('"”“»›'.indexOf(ch)>=0)q=false; }
+        else if('"„“«‹'.indexOf(ch)>=0)q=true;
+        if('.!?…:;'.indexOf(ch)>=0)sent=true;
+      }
+      continue;
+    }
+    t.q=q; t.sent=sent; sent=false;
+  }
+
+  /* 3 · each word on its own */
+  for(const t of ws){
+    const w=t.raw, lw=w.toLowerCase();
+    let st=0, wk=0;
+    for(const r of EN_STRONG)if(r.test(lw))st++;
+    for(const r of EN_WEAK)if(r.test(lw))wk++;
+    t.strong=st;
+    t.pat=st*2+wk>=2;
+    t.fn=EN_WORDS.test(lw);
+    t.join=EN_JOIN.test(lw);
+    t.capAny=UPPER.test(w);
+    t.cap=t.capAny&&!t.sent;
+    t.dia=CZ_DIA.test(w);
+    t.cz=!t.join&&(t.dia||CZ_WORDS.test(lw));
+    const sig=(t.q?1:0)+(t.cap?1:0)+(t.pat?1:0)+(t.fn?1:0);
+    t.en=!t.cz&&(sig>=2||st>=2);
+  }
+
+  /* 4 · a quoted stretch, or a run of capitalised words, is judged whole —
+     that is how "Ticket to Ride" keeps its lowercase middle. */
+  const groups=[]; let g=null;
+  ws.forEach((t,i)=>{
+    if(t.q||t.capAny||(g&&t.join)){
+      if(!g){ g={from:i,to:i}; groups.push(g); }
+      g.to=i;
+    }else g=null;
+  });
+  /* Trim each group back to the words that actually carry evidence. Without
+     this, `Zahraj Wingspan a…` hands "Zahraj" to the English voice: it is
+     capitalised only because it starts the sentence, which says nothing. */
+  const owns=t=>t.q||t.cap||t.pat||t.fn;
+  for(const gr of groups){
+    while(gr.to>gr.from&&!owns(ws[gr.to]))gr.to--;
+    while(gr.from<gr.to&&!owns(ws[gr.from]))gr.from++;
+    let caps=0, pat=false, fn=false, quo=false, cz=false, st=0;
+    for(let i=gr.from;i<=gr.to;i++){
+      const t=ws[i];
+      if(t.cz)cz=true;
+      if(t.q)quo=true;
+      if(t.cap)caps++;
+      if(t.pat)pat=true;
+      if(t.fn)fn=true;
+      if(t.strong>st)st=t.strong;
+    }
+    const sig=(quo?1:0)+(caps?1:0)+(pat?1:0)+(fn?1:0);
+    const en=!cz&&(sig>=2||st>=2);
+    for(let i=gr.from;i<=gr.to;i++)ws[i].en=en?true:(cz?false:ws[i].en);
+  }
+
+  /* 5 · or the clause is simply English all through — which is what happens
+     when no translator answered and the original is being read out. */
+  if(ws.length>1&&!ws.some(t=>t.dia)&&!ws.some(t=>t.cz)){
+    let hits=0;
+    for(const t of ws)if(t.fn||t.pat)hits++;
+    if(hits>1&&hits*100>=ws.length*35)for(const t of ws)t.en=true;
+  }
+
+  /* 6 · glue the words back together into runs, punctuation and all */
+  const out=[]; let cur=null;
+  for(const t of toks){
+    if(t.k==='s'){
+      if(cur)cur.t+=t.raw;
+      else out.push(cur={lang:'cs',t:t.raw});
+      continue;
+    }
+    const lang=t.en?'en':'cs';
+    if(!cur||cur.lang!==lang)out.push(cur={lang:lang,t:''});
+    cur.t+=t.raw;
+  }
+  /* A run of nothing but punctuation is not speech; it belongs to a neighbour. */
+  const runs=[];
+  for(const r of out){
+    const prev=runs[runs.length-1];
+    if(!HAS_LETTER.test(r.t)){ if(prev){ prev.t+=r.t; continue; } runs.push(r); continue; }
+    if(prev&&!HAS_LETTER.test(prev.t)){ prev.lang=r.lang; prev.t+=r.t; continue; }
+    runs.push(r);
+  }
+  return runs.length?runs:[{lang:'cs',t:s}];
+}
+/* Does this text have any English in it at all? Only for the badge. */
+function hasEnglish(text){
+  for(const cl of clauses(text))
+    for(const r of langRuns(cl.t))if(r.lang==='en')return true;
+  return false;
+}
+
 /* ===================== speaking ===================== */
+const RUN_GAP=80;      /* the breath where one language hands over to the other */
 let speaking=false, paused=false, queue=[], qi=0, onDone=null;
 function stopSpeech(){
   speaking=false; paused=false; queue=[]; qi=0;
   cloudRun++;                                   /* cancels a reading in flight */
-  try{ if(curSrc){curSrc.onended=null;curSrc.stop();curSrc=null;} }catch(e){}
+  /* Stopping a source kills its `onended`, so the clause the reader is
+     awaiting has to be finished off by hand — otherwise the loop sits on that
+     promise for ever, holding the whole story alive and never running the
+     `.then` that puts the badge straight. */
+  try{
+    if(curSrc){
+      const s=curSrc, done=curDone;
+      curSrc=null; curDone=null;
+      s.onended=null; s.stop();
+      if(done)done();
+    }
+  }catch(e){ curSrc=null; curDone=null; }
   try{ if(ac&&ac.state==='suspended')ac.resume(); }catch(e){}
   try{ speechSynthesis.cancel(); }catch(e){}
   document.querySelectorAll('.cl.now').forEach(n=>n.classList.remove('now'));
@@ -468,16 +703,32 @@ function speakText(text,who,hostId){
   if(!('speechSynthesis' in window)){toast('Tento prohlížeč neumí mluvit');return;}
   if(!voices.length)loadVoices();
   const c=CHARACTERS[who.key], p=pickVoice(who.sex), set=voiceSetting(who.key,who.sex,p);
-  queue=clauses(text).map((cl,i,arr)=>{
-    const u=new SpeechSynthesisUtterance(cl.t);
-    if(p.voice)u.voice=p.voice;
-    u.lang=(p.voice&&p.voice.lang)||'cs-CZ';
+  const en=enVoice(who.sex);
+  const arr=clauses(text);
+  queue=[];
+  arr.forEach((cl,i)=>{
     const last=i===arr.length-1;
-    const wob=1+(Math.random()*2-1)*c.wobble;
-    u.pitch=Math.max(.1,Math.min(2,set.pitch*wob));
-    u.rate=Math.max(.1,Math.min(10,set.rate*(last?c.endSlow:1)));
-    u.volume=1;
-    return {u,gap:cl.soft?c.comma:(last?0:c.gap),i};
+    const rs=langRuns(cl.t);
+    rs.forEach((r,k)=>{
+      const lastRun=k===rs.length-1;
+      const u=new SpeechSynthesisUtterance(r.t);
+      if(r.lang==='en'&&en&&en.voice){
+        /* An English title in the middle of a Czech line: the voice changes,
+           the character does not — only gentler, because a title is a name. */
+        u.voice=en.voice;
+        u.lang=en.voice.lang||'en-GB';
+        u.pitch=Math.max(.1,Math.min(2,(1+(set.pitch-1)*.5)*en.lift));
+        u.rate=Math.max(.1,Math.min(10,Math.min(1.2,set.rate)));
+      }else{
+        if(p.voice)u.voice=p.voice;
+        u.lang=(p.voice&&p.voice.lang)||'cs-CZ';
+        const wob=1+(Math.random()*2-1)*c.wobble;
+        u.pitch=Math.max(.1,Math.min(2,set.pitch*wob));
+        u.rate=Math.max(.1,Math.min(10,set.rate*((last&&lastRun)?c.endSlow:1)));
+      }
+      u.volume=1;
+      queue.push({u:u,gap:lastRun?(cl.soft?c.comma:(last?0:c.gap)):RUN_GAP,i:i});
+    });
   });
   speaking=true; qi=0; $('btnPause').textContent='⏸';
   runQueue(hostId);
@@ -499,6 +750,42 @@ function runQueue(hostId){
   step.u.onerror=()=>{ qi++; if(speaking)setTimeout(()=>runQueue(hostId),80); };
   try{ speechSynthesis.speak(step.u); }
   catch(e){ qi++; setTimeout(()=>runQueue(hostId),80); }
+}
+
+/* One English run, spoken by the phone, awaited — this is what gets dropped
+   into the middle of a Piper or Azure clause. Safari does not always fire
+   `onend`, so a timer finishes the promise if nothing else does; without it a
+   silent failure would hang the rest of the card. */
+function speakEnglishRun(text,who){
+  return new Promise(res=>{
+    if(!('speechSynthesis' in window)||!HAS_LETTER.test(text))return res();
+    const en=enVoice(who.sex);
+    const u=new SpeechSynthesisUtterance(text);
+    if(en&&en.voice){ u.voice=en.voice; u.lang=en.voice.lang||'en-GB'; }
+    else u.lang='en-GB';
+    u.pitch=Math.max(.1,Math.min(2,(en?en.lift:1)*(who.key==='funny'?1.2:1)));
+    u.rate=who.key==='funny'?1.12:(who.key==='drama'?.88:.96);
+    u.volume=1;
+    let done=false;
+    const fin=()=>{ if(done)return; done=true; clearTimeout(k); res(); };
+    const k=setTimeout(fin,1400+text.length*150);
+    u.onend=fin; u.onerror=fin;
+    try{ speechSynthesis.speak(u); }catch(e){ fin(); }
+  });
+}
+/* iOS hands out permission to speak inside a tap and nowhere else. The neural
+   engines play their Czech through Web Audio, so the speech engine may never
+   have been touched by the time an English title turns up mid-story — prime it
+   with a silent word while the tap is still ours. */
+let ssPrimed=false;
+function primeSpeech(){
+  if(ssPrimed||!('speechSynthesis' in window))return;
+  ssPrimed=true;
+  try{
+    const u=new SpeechSynthesisUtterance(' ');
+    u.volume=0; u.lang='en-GB';
+    speechSynthesis.speak(u);
+  }catch(e){}
 }
 
 /* ===================== the neural voice =====================
@@ -525,7 +812,7 @@ const CLOUD={
   fairy:{rate:-5, pitch:+3, wet:.10, speed:1.00}
 };
 
-let ac=null, acDry=null, acWet=null, acOut=null, curSrc=null;
+let ac=null, acDry=null, acWet=null, acOut=null, curSrc=null, curDone=null;
 function unlockAudio(){
   /* iOS hands out permission to make sound only inside a tap, and only if the
      context is created and resumed there — not after an await. Every button
@@ -551,6 +838,7 @@ function unlockAudio(){
        not swallow the story mid-game. */
     try{ if(navigator.audioSession)navigator.audioSession.type='playback'; }catch(e){}
   }catch(e){ ac=null; }
+  primeSpeech();                 /* still inside the tap — never after an await */
   return ac;
 }
 async function cloudClip(text,sex,rate,pitch){
@@ -582,8 +870,14 @@ function playBuffer(buf,fx){
       const s=ac.createBufferSource();
       s.buffer=buf; s.playbackRate.value=fx.speed||1;
       acWet.gain.value=fx.wet||0;
-      s.connect(acDry); s.connect(acWet);
-      curSrc=s; s.onended=()=>{curSrc=null;res();};
+      /* Kasandra is recorded a good 2 dB hotter than Jirka; without this the
+         story jumps in loudness when the reader changes sex. */
+      if(fx.gain!=null&&fx.gain!==1){
+        const g=ac.createGain(); g.gain.value=fx.gain;
+        s.connect(g); g.connect(acDry); g.connect(acWet);
+      }else{ s.connect(acDry); s.connect(acWet); }
+      curSrc=s; curDone=res;
+      s.onended=()=>{ if(curSrc===s){curSrc=null;curDone=null;} res(); };
       s.start();
     }catch(e){ res(); }
   });
@@ -607,51 +901,69 @@ async function cloudSpeak(text,who,hostId){
   const cls=clauses(text);
   if(!unlockAudio())throw new Error('bez zvuku');
   const jobs=[];
+  /* A clause is a list of runs now, and only the Czech ones are fetched. The
+     list itself is made eagerly so the next clause's audio is already on its
+     way while this one plays. */
   const get=i=>{
     if(i>=cls.length)return null;
     if(!jobs[i]){
-      const wob=who.key==='funny'?Math.round((Math.random()*2-1)*8):0;
-      jobs[i]=cloudClip(cls[i].t,who.sex,set.rate,set.pitch+wob)
-        .then(ab=>ac.decodeAudioData(ab.slice(0)));
-      jobs[i].catch(()=>{});     /* a clause fetched ahead and never reached
-                                    must not surface as an unhandled rejection;
-                                    awaiting it still throws where we do await */
+      jobs[i]=langRuns(cls[i].t).map(r=>{
+        if(r.lang!=='cs')return {lang:'en',t:r.t};
+        const wob=who.key==='funny'?Math.round((Math.random()*2-1)*8):0;
+        const p=cloudClip(r.t,who.sex,set.rate,set.pitch+wob)
+          .then(ab=>ac.decodeAudioData(ab.slice(0)));
+        p.catch(()=>{});           /* a clause fetched ahead and never reached
+                                      must not surface as an unhandled rejection;
+                                      awaiting it still throws where we do await */
+        return {lang:'cs',t:r.t,p:p};
+      });
     }
     return jobs[i];
   };
   get(0); get(1);                                  /* one clause ahead, always */
   for(let i=0;i<cls.length;i++){
     if(run!==cloudRun)return;
-    let buf;
-    try{ buf=await get(i); }
-    catch(e){ if(i===0)throw e; toast('Hlas vypadl — dočítá telefon');
-              speakText(cls.slice(i).map(x=>x.t).join(' '),who,null); return; }
-    if(run!==cloudRun)return;
+    const us=get(i);
     get(i+1); get(i+2);
     markClause(hostId,i);
-    await playBuffer(buf,set);
+    for(let k=0;k<us.length;k++){
+      if(run!==cloudRun)return;
+      const u=us[k];
+      if(k)await sleep(RUN_GAP);
+      if(u.lang==='en'){ await speakEnglishRun(u.t,who); continue; }
+      let buf;
+      try{ buf=await u.p; }
+      catch(e){ if(i===0&&k===0)throw e; toast('Hlas vypadl — dočítá telefon');
+                speakText(cls.slice(i).map(x=>x.t).join(' '),who,null); return; }
+      if(run!==cloudRun)return;
+      await playBuffer(buf,set);
+    }
     if(run!==cloudRun)return;
     if(i<cls.length-1)await sleep(cls[i].soft?c.comma:c.gap);
   }
   if(run===cloudRun)markClause(hostId,-1);
 }
 
-/* ===================== the offline voice =====================
+/* ===================== the offline voices =====================
    Piper runs the whole thing on the phone: no account, no key, no signal, and
-   nothing to go wrong in a shop with one bar. The Czech voice is Jirka, a man,
-   and he is the only Czech voice published for it — so ♀ is Jirka lifted, the
-   mirror image of what Zuzana has to do for ♂.
+   nothing to go wrong in a shop with one bar. Two Czech voices exist for it —
+   Jirka ♂ and Kasandra ♀ — and each is downloaded on its own, ~63 MB. With
+   both there, every character reads in a real voice of its own sex; with one,
+   the other sex is still that voice shifted, as before, and the badge says so.
 
-   It costs ~90 MB once and a second or two of thinking per sentence, which is
-   why it is opt-in and why the next clause is always being made while the
-   current one plays. */
-let pw=null, pwJobs={}, pwSeq=0, pwHave=false, pwOnProgress=null;
+   A second or two of thinking per sentence is why it is opt-in and why the
+   next clause is always being made while the current one plays. */
+let pw=null, pwJobs={}, pwSeq=0, pwHave={jirka:false,kasandra:false}, pwOnProgress=null;
 function piper(){
   if(pw)return pw;
   pw=new Worker('./piper-worker.js');
   pw.onmessage=e=>{
     const m=e.data||{};
-    if(m.type==='state'){ pwHave=!!m.have; if(pwOnProgress)pwOnProgress(m); buildSettings(); }
+    if(m.type==='state'){
+      if(m.have&&typeof m.have==='object')pwHave=m.have;
+      if(pwOnProgress)pwOnProgress(m);
+      buildSettings(); buildVoiceList();
+    }
     else if(m.type==='progress'){ if(pwOnProgress)pwOnProgress(m); }
     else if(m.type==='audio'&&pwJobs[m.id]){ pwJobs[m.id].ok({pcm:m.pcm,rate:m.rate}); delete pwJobs[m.id]; }
     else if(m.type==='error'&&pwJobs[m.id]){ pwJobs[m.id].no(new Error(m.message)); delete pwJobs[m.id]; }
@@ -660,50 +972,81 @@ function piper(){
   pw.onerror=()=>{ for(const k in pwJobs){pwJobs[k].no(new Error('hlas selhal'));delete pwJobs[k];} };
   return pw;
 }
-const piperReady=()=>pwHave;
-function piperSynth(text,scales){
+const piperReady=()=>!!(pwHave.jirka||pwHave.kasandra);
+function piperSynth(voice,text,scales){
   const id='s'+(++pwSeq);
-  return new Promise((ok,no)=>{ pwJobs[id]={ok:ok,no:no}; piper().postMessage({type:'synth',id:id,text:text,scales:scales}); });
+  return new Promise((ok,no)=>{ pwJobs[id]={ok:ok,no:no};
+    piper().postMessage({type:'synth',id:id,voice:voice,text:text,scales:scales}); });
 }
 
-/* A character here is speed and a resampling shift. Synthesising slower and
+/* A character here is pace and a resampling shift. Synthesising slower and
    playing faster by the same factor lifts the pitch without stretching the
-   line — a real formant shift, not a chipmunk. */
+   line — a real formant shift, not a chipmunk. Both knobs or neither, which
+   makes `speed` the pace the ear hears and `shift` only the pitch.
+
+   The two voices had to be tuned separately, and not the way their configs
+   suggest. Jirka's length_scale is 1.0 and Kasandra's 1.2, which looks as
+   though she were the slower one — but a voice's own default normalises it to
+   its own natural tempo, and measured on the same four lines Jirka says 11.1
+   characters a second and Kasandra 15.3. She is the quicker reader by nearly
+   two fifths, so every character slows her down where it speeds him up.
+   `nw` multiplies noise_w, the wobble in phoneme lengths, and her default is
+   already 0.8 against his 0.333 — so the funny reader's nudge is smaller on
+   her, or she warbles. */
 const OFFLINE={
-  drama:{speed:.88, m:.94, f:1.12, wet:.22, noiseW:.42},
-  funny:{speed:1.18,m:1.07,f:1.26, wet:.04, noiseW:.60},
-  fairy:{speed:.97, m:1.00,f:1.16, wet:.10, noiseW:.33}
+  drama:{wet:.22,
+    jirka:{speed:.88, shift:.96, nw:1.26}, kasandra:{speed:.67,shift:.97, nw:1.00}},
+  funny:{wet:.04,
+    jirka:{speed:1.18,shift:1.05,nw:1.80}, kasandra:{speed:.89,shift:1.07,nw:1.25}},
+  fairy:{wet:.10,
+    jirka:{speed:.97, shift:1.00,nw:1.00}, kasandra:{speed:.74,shift:1.02,nw:.85}}
 };
+/* Only when the needed voice is missing: lift the man or drop the woman. */
+const PIPER_CROSS={f:1.15,m:.86};
 async function offlineSpeak(text,who,hostId){
   const run=++cloudRun;
-  const c=CHARACTERS[who.key], set=OFFLINE[who.key], shift=set[who.sex]||1;
+  const pf=piperFor(who.sex);
+  if(!pf)throw new Error('žádný hlas v telefonu');
+  const c=CHARACTERS[who.key], set=OFFLINE[who.key], tune=set[pf.id];
+  const shift=tune.shift*(pf.shift?PIPER_CROSS[who.sex]:1);
   const cls=clauses(text);
   if(!unlockAudio())throw new Error('bez zvuku');
   const jobs=[];
   const get=i=>{
     if(i>=cls.length)return null;
     if(!jobs[i]){
-      jobs[i]=piperSynth(cls[i].t,{length:shift/set.speed,noiseW:set.noiseW})
-        .then(r=>{
-          const buf=ac.createBuffer(1,r.pcm.length,r.rate);
-          buf.copyToChannel(r.pcm,0);
-          return buf;
-        });
-      jobs[i].catch(()=>{});
+      jobs[i]=langRuns(cls[i].t).map(r=>{
+        if(r.lang!=='cs')return {lang:'en',t:r.t};
+        const p=piperSynth(pf.id,r.t,{lengthMul:shift/tune.speed,noiseWMul:tune.nw})
+          .then(res=>{
+            const buf=ac.createBuffer(1,res.pcm.length,res.rate);
+            buf.copyToChannel(res.pcm,0);
+            return buf;
+          });
+        p.catch(()=>{});
+        return {lang:'cs',t:r.t,p:p};
+      });
     }
     return jobs[i];
   };
   get(0); get(1);
   for(let i=0;i<cls.length;i++){
     if(run!==cloudRun)return;
-    let buf;
-    try{ buf=await get(i); }
-    catch(e){ if(i===0)throw e; toast('Hlas vypadl — dočítá telefon');
-              speakText(cls.slice(i).map(x=>x.t).join(' '),who,null); return; }
-    if(run!==cloudRun)return;
+    const us=get(i);
     get(i+1);
     markClause(hostId,i);
-    await playBuffer(buf,{wet:set.wet,speed:shift});
+    for(let k=0;k<us.length;k++){
+      if(run!==cloudRun)return;
+      const u=us[k];
+      if(k)await sleep(RUN_GAP);
+      if(u.lang==='en'){ await speakEnglishRun(u.t,who); continue; }
+      let buf;
+      try{ buf=await u.p; }
+      catch(e){ if(i===0&&k===0)throw e; toast('Hlas vypadl — dočítá telefon');
+                speakText(cls.slice(i).map(x=>x.t).join(' '),who,null); return; }
+      if(run!==cloudRun)return;
+      await playBuffer(buf,{wet:set.wet,speed:shift,gain:PIPER[pf.id].gain});
+    }
     if(run!==cloudRun)return;
     if(i<cls.length-1)await sleep(cls[i].soft?c.comma:c.gap);
   }
@@ -720,7 +1063,7 @@ async function play(text,who,hostId){
     }
   }
   if(piperReady()){
-    try{ engineUsed='Jirka'; updateBadges(); await offlineSpeak(text,who,hostId); return; }
+    try{ engineUsed='piper'; updateBadges(); await offlineSpeak(text,who,hostId); return; }
     catch(e){ toast('Hlas v telefonu selhal ('+esc(e.message||'chyba')+')'); }
   }
   engineUsed='telefon';
@@ -961,10 +1304,12 @@ function updateBadges(){
   $('voiceBadge').innerHTML=
     `<span class="badge">${c.icon} ${esc(c.name)} · ${chosen.sex==='f'?'♀':'♂'}</span>`
     +`<span class="badge" style="max-width:100%">${esc(voiceWho(chosen.sex))}</span>`
+    +(current.en?`<span class="badge">🇬🇧 názvy anglicky</span>`:'')
     +(current.via?`<span class="badge">🌐 ${esc(current.via)}</span>`:'');
 }
 function renderStory(){
   if(!current)return;
+  current.en=hasEnglish(current.cs);      /* worked out once, for the badge */
   updateBadges();
   $('czBox').innerHTML=clauses(current.cs).map((cl,i)=>
     `<span class="cl" data-i="${i}">${esc(cl.t)}</span> `).join('');
@@ -1071,13 +1416,13 @@ $('btnHelp').onclick=showHelp;
 function showHelp(){ showView('vSet'); buildSettings(); }
 function buildSettings(){
   const cs=czVoices(), standalone=window.navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-  if($('pipGet')){
-    $('pipGet').textContent=pwHave?'Hlas je stažený ✓':'Stáhnout hlas';
-    $('pipGet').disabled=pwHave;
-    $('pipTry').disabled=!pwHave;
-  }
+  buildPipRows();
   $('engineBox').innerHTML=piperReady()&&!cloudReady()
-    ? `<div class="warn ok"><b>Čte Jirka — přímo v telefonu.</b><br>Neuronový hlas, funguje i bez signálu. ♀ je tentýž hlas se zvýšeným tónem.</div>`
+    ? `<div class="warn ok"><b>Čte ${esc(piperLabel(piperFor('f')))} (♀) a ${esc(piperLabel(piperFor('m')))} (♂) — přímo v telefonu.</b><br>`
+      +(pwHave.jirka&&pwHave.kasandra
+        ? 'Dva neuronové hlasy, každý rod svůj. Funguje i bez signálu.'
+        : 'Neuronový hlas, funguje i bez signálu. Druhý rod je zatím tentýž hlas s posunutým tónem — dostáhni i ten druhý níž.')
+      +`</div>`
     : cloudReady()
     ? `<div class="warn ok"><b>Neuronové hlasy zapnuté.</b><br>Čte Vlasta (♀) a Antonín (♂). Když relay neodpoví, aplikace sama přepne na hlas telefonu.</div>`
     : `<div class="warn"><b>Čte hlas telefonu.</b><br>${cs.length?esc(cs.map(v=>v.name).join(', ')):'žádný český hlas — stáhni ho v Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština'}.`
@@ -1091,39 +1436,70 @@ function buildSettings(){
     ${standalone?'<b>Nainstalováno</b> — běží z plochy.':'<b>Přidej na plochu:</b> v Safari Sdílet → Přidat na plochu.'}`;
 }
 function pipSay(html){ if($('pipMsg'))$('pipMsg').innerHTML=html; }
-$('pipGet').onclick=()=>{
+let pipBusy=null;                 /* the voice being downloaded right now */
+function buildPipRows(){
+  const box=$('pipRows'); if(!box)return;
+  box.innerHTML=Object.keys(PIPER).map(id=>{
+    const v=PIPER[id], got=!!pwHave[id], busy=pipBusy===id;
+    return `<div class="pipv${got?' got':''}">
+      <div class="top">
+        <span class="vemoji">${v.sex==='f'?'♀':'♂'}</span>
+        <div class="vtext">
+          <div class="vname">${esc(v.label)} <span style="font-weight:400;color:var(--muted)">· ${v.sex==='f'?'ženský':'mužský'}</span></div>
+          <div class="vblurb">${got?'v telefonu, čte i bez signálu':'ke stažení · ≈ 63 MB'}</div>
+        </div>
+      </div>
+      <div class="acts">
+        <button class="btn ${got?'ghost':'primary'}" data-get="${id}" ${got||pipBusy?'disabled':''}
+          >${got?'Staženo ✓':(busy?'Stahuji…':'Stáhnout')}</button>
+        <button class="btn ghost" data-try="${id}" ${got&&!pipBusy?'':'disabled'}>Zkusit</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+$('pipRows').addEventListener('click',e=>{
+  const g=e.target.closest('[data-get]');
+  if(g){ pipDownload(g.dataset.get); return; }
+  const t=e.target.closest('[data-try]');
+  if(t)pipTry(t.dataset.try);
+});
+function pipDownload(id){
   unlockAudio();
-  $('pipGet').disabled=true;
+  if(pipBusy)return;
+  pipBusy=id; buildPipRows();
   const names={voice:'hlas',config:'nastavení',engine:'motor',starting:'spouštím'};
   pwOnProgress=m=>{
     if(m.type==='progress'){
       const what=names[m.what]||m.what;
       pipSay(m.total
-        ? `<div class="note"><span class="sp"></span>Stahuji ${esc(what)} — `
+        ? `<div class="note"><span class="sp"></span>${esc(PIPER[id].label)} — stahuji ${esc(what)}, `
           +`<b>${Math.round(m.loaded*100/m.total)} %</b> (${(m.loaded/1048576).toFixed(0)} z ${(m.total/1048576).toFixed(0)} MB)</div>`
-        : `<div class="note"><span class="sp"></span>${esc(what)}…</div>`);
+        : `<div class="note"><span class="sp"></span>${esc(PIPER[id].label)} — ${esc(what)}…</div>`);
     }else if(m.type==='state'&&m.ready){
-      pwOnProgress=null;
-      pipSay('<div class="warn ok">Hotovo — Jirka je v telefonu a funguje i bez signálu.</div>');
+      pwOnProgress=null; pipBusy=null;
+      pipSay('<div class="warn ok">Hotovo — '+esc(PIPER[id].label)+' je v telefonu a funguje i bez signálu.'
+        +(pwHave.jirka&&pwHave.kasandra?' Oba rody teď čtou vlastním hlasem.':'')+'</div>');
       buildSettings(); buildVoiceList(); updateBadges();
     }else if(m.type==='error'){
-      pwOnProgress=null; $('pipGet').disabled=false;
+      pwOnProgress=null; pipBusy=null; buildPipRows();
       pipSay('<div class="warn bad">Stažení selhalo: '+esc(m.message||'chyba')+'</div>');
     }
   };
   pipSay('<div class="note"><span class="sp"></span>Začínám — na WiFi to trvá pár minut.</div>');
-  piper().postMessage({type:'download'});
-};
-$('pipTry').onclick=async()=>{
+  piper().postMessage({type:'download',voice:id});
+}
+async function pipTry(id){
   unlockAudio();
-  const who=chosen||{key:'fairy',sex:'m'};
+  const key=(chosen&&chosen.key)||'fairy';
+  const who={key:key,sex:PIPER[id].sex};
   pipSay('<div class="note"><span class="sp"></span>Chvilku — počítá se to v telefonu…</div>');
   try{
     const t=Date.now();
-    await offlineSpeak(CHARACTERS[who.key].sample,who,null);
-    pipSay('<div class="warn ok">Tohle je Jirka — '+((Date.now()-t)/1000).toFixed(1)+' s na větu.</div>');
+    await offlineSpeak(CHARACTERS[key].sample,who,null);
+    pipSay('<div class="warn ok">Tohle je '+esc(PIPER[id].label)+' — '
+      +((Date.now()-t)/1000).toFixed(1)+' s na větu.</div>');
   }catch(e){ pipSay('<div class="warn bad">'+esc(e.message||'chyba')+'</div>'); }
-};
+}
 $('ttsTest').onclick=async()=>{
   unlockAudio();
   const url=$('ttsUrl').value.trim().replace(/\/+$/,'');
