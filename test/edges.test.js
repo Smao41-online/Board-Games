@@ -151,6 +151,25 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
     await ctx.close();
   }
 
+  /* ---------- F. the reload-on-update guard does not loop ---------- */
+  {
+    console.log('\n# the service worker takes over without a reload loop');
+    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const pg = await ctx.newPage();
+    let loads = 0;
+    pg.on('load', () => loads++);
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    await pg.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20000 });
+    const first = loads;
+    await pg.waitForTimeout(2500);
+    ok(loads === first, 'a first visit does not reload itself (' + loads + ' loads)');
+    await pg.reload({ waitUntil: 'networkidle' });
+    await pg.waitForTimeout(2500);
+    ok(loads === first + 1, 'nor does the next one (' + loads + ' loads)');
+    ok(await pg.locator('#libEmpty').isVisible(), 'and the app is up');
+    await ctx.close();
+  }
+
   await b.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall good');
   process.exit(fails ? 1 : 0);
