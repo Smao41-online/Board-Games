@@ -55,9 +55,16 @@ function scanObjects(bytes) {
        data can legitimately end in 0x0A, and trimming "trailing newlines" off
        it silently truncates the stream — which inflate then reports as an
        unexpected end of file, and the page comes back empty. Only fall back to
-       hunting for `endstream` when the length is an indirect reference. */
+       hunting for `endstream` when the length is an indirect reference.
+
+       The \b is load-bearing. Without it the lookahead is defeated by the
+       engine's own backtracking: on `/Length 42 0 R` it gives up the `2`,
+       finds no `\s+` ahead of `2 0 R`, and so matches a direct length of
+       `4` — slicing the stream down to four bytes. A rulebook from pdfTeX,
+       which writes its lengths as indirect references, then reads as nothing
+       but blank pages. `\b` makes the match fail cleanly so the fallback runs. */
     const dict = body.slice(0, si);
-    const len = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);
+    const len = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(dict);
     let stop;
     if (len && p + +len[1] <= bytes.length) {
       stop = p + +len[1];
@@ -65,8 +72,8 @@ function scanObjects(bytes) {
       let e = s.indexOf('endstream', p);
       if (e < 0) e = end;
       stop = e;
-      if (s[stop - 1] === '\n') stop--;          // at most one EOL, not a run
-      if (s[stop - 1] === '\r') stop--;
+      if (stop > p && s[stop - 1] === '\n') stop--;   // at most one EOL, not a run
+      if (stop > p && s[stop - 1] === '\r') stop--;
     }
     objs.set(num, { dict: dict, stream: bytes.slice(p, stop) });
   }
