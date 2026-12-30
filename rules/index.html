@@ -43,6 +43,7 @@ h2.sec{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--
   background:var(--panel2);color:var(--ink);font:600 15px inherit}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#1b1200}
 .btn.wide{width:100%}
+.btn.sm{min-height:38px;padding:0 11px;font-size:13.5px}
 .btn:disabled{opacity:.45}
 .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .acts .btn{flex:1;min-width:120px}
@@ -55,17 +56,35 @@ input::placeholder{color:#5c6672}
   background:var(--panel2);border:1px solid var(--line);color:var(--dim);
   margin:0 5px 5px 0;white-space:nowrap}
 .badge.on{background:var(--accent);border-color:var(--accent);color:#1b1200}
-.book{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;
-  background:var(--panel);border:1px solid var(--line);border-radius:14px;
-  padding:12px;margin-bottom:9px;color:var(--ink);font:inherit}
+.book{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:12px;margin-bottom:9px}
+.book .head{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;
+  background:none;border:none;padding:0;color:var(--ink);font:inherit}
 .book .ico{font-size:25px;line-height:1;flex:none;margin-top:1px}
 .book .t{display:block;font-weight:600;font-size:15.5px;margin-bottom:3px;word-break:break-word}
 .book .m{display:block;font-size:12.5px;color:var(--dim)}
+.book .more{flex:none;background:none;border:none;color:var(--dim);font:600 20px inherit;
+  min-width:34px;min-height:34px;line-height:1}
 .hit{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);
   border-radius:12px;padding:11px;margin-bottom:8px;color:var(--ink);font:inherit}
 .hit .w{font-size:11.5px;color:var(--accent);font-weight:650;margin-bottom:4px}
 .hit .s{font-size:14px;color:#c9d1d9;line-height:1.5}
 .hit mark{background:rgba(210,153,34,.35);color:#fff;border-radius:3px;padding:0 2px}
+
+/* ---- the rendered page ---- */
+.rbar{display:flex;gap:6px;align-items:center;margin:0 0 9px}
+.rbar .grow{flex:1}
+#stage{overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;
+  border:1px solid var(--line);border-radius:12px;position:relative;min-height:120px}
+#sheet{position:relative;margin:0 auto}
+#cv{display:block}
+#ovl{position:absolute;top:0;left:0;right:0;bottom:0}
+.pbox{position:absolute;border-radius:3px}
+.pbox.on{background:rgba(88,166,255,.26);box-shadow:0 0 0 2px rgba(88,166,255,.55)}
+.hbox{position:absolute;background:rgba(210,153,34,.45);border-radius:2px;
+  pointer-events:none;mix-blend-mode:multiply}
+#stage.busy{opacity:.55}
+
 .pg{font-size:15.5px;line-height:1.62}
 .pg .h{font-weight:700;margin:16px 0 6px;line-height:1.3}
 .pg .h:first-child{margin-top:0}
@@ -73,10 +92,11 @@ input::placeholder{color:#5c6672}
 .pg p.sel{background:rgba(88,166,255,.14);border-radius:6px;
   box-shadow:0 0 0 6px rgba(88,166,255,.14)}
 .pg mark{background:rgba(210,153,34,.4);color:#fff;border-radius:3px;padding:0 2px}
-.tr{margin:4px 0 12px;padding:10px 11px;border-left:3px solid var(--accent2);
+.tr{margin:10px 0 4px;padding:10px 11px;border-left:3px solid var(--accent2);
   background:rgba(88,166,255,.08);border-radius:0 10px 10px 0;font-size:14.5px}
 .tr .lbl{font-size:11px;color:var(--accent2);font-weight:650;letter-spacing:.05em;
   text-transform:uppercase;margin-bottom:4px}
+.tr .src{font-size:13px;color:var(--dim);margin-bottom:7px;line-height:1.5}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;
   background:rgba(13,17,23,.96);backdrop-filter:blur(12px);
   border-top:1px solid var(--line);padding-bottom:var(--safe)}
@@ -119,6 +139,7 @@ nav button.on{color:var(--accent)}
   <!-- ---------- library ---------- -->
   <section class="view on" id="vLib">
     <h2 class="sec" data-t="library">Knihovna</h2>
+    <div id="oldLib"></div>
     <div id="libList"></div>
     <div id="libEmpty" class="card hide">
       <div class="note" data-t="emptyLib"></div>
@@ -143,7 +164,11 @@ nav button.on{color:var(--accent)}
   <section class="view" id="vRead">
     <div id="readHead"></div>
     <div id="jump" style="margin:2px 0 12px"></div>
+    <div class="rbar hide" id="rbar"></div>
+    <div id="stage" class="hide"><div id="sheet"><canvas id="cv"></canvas><div id="ovl"></div></div></div>
+    <div id="readMsg"></div>
     <div class="pg" id="pageBox"></div>
+    <div id="trBox"></div>
     <div class="pager" id="pager"></div>
   </section>
 
@@ -155,7 +180,11 @@ nav button.on{color:var(--accent)}
     <div class="note" id="howAdd"></div>
     <h2 class="sec" style="margin-top:16px" data-t="storage">Úložiště</h2>
     <div class="note" id="storeInfo"></div>
-    <div class="acts"><button class="btn" id="wipe" data-t="wipe">Smazat vše</button></div>
+    <div class="note" id="storeNote" style="margin-top:8px"></div>
+    <div class="acts">
+      <button class="btn" id="dropAll" data-t="dropAllPdf">Zahodit všechna PDF</button>
+      <button class="btn" id="wipe" data-t="wipe">Smazat vše</button>
+    </div>
   </section>
 </main>
 
@@ -168,12 +197,29 @@ nav button.on{color:var(--accent)}
 
 <div id="toast"></div>
 
+<script src="./pdftext.js"></script>
 <script>
 'use strict';
+/* An iPhone SE 1st generation is on iOS 15, where Array#at is missing below
+   15.4 and PDF.js uses it while parsing some font programs. Three lines here
+   are cheaper than a rulebook that will not open. */
+if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value:function(n){
+  n=Math.trunc(n)||0; if(n<0)n+=this.length; return n<0||n>=this.length?undefined:this[n];}});
+if(!String.prototype.at)Object.defineProperty(String.prototype,'at',{value:function(n){
+  n=Math.trunc(n)||0; if(n<0)n+=this.length; return n<0||n>=this.length?undefined:this[n];}});
+if(!Object.hasOwn)Object.hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fold=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const fold=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const mb=b=>(b/1048576);
+/* A rulebook is megabytes, a one-page summary is kilobytes, and "0.0 MB" tells
+   nobody anything. */
+const size=b=>b<972800?Math.max(1,Math.round(b/1024))+' kB':mb(b).toFixed(1)+' MB';
+/* A scan has no text to guess a language from, so it gets no flag rather than
+   a wrong one. */
+const flag=l=>l==='cs'?'🇨🇿 CZ':l==='en'?'🇬🇧 EN':'—';
 
 /* ===================== both languages, everywhere =====================
    The rulebook has a language and the interface has a language, and they are
@@ -191,27 +237,55 @@ const T={
   reading:'Čtu', page:'strana',
   nPages:n=>n+(n===1?' strana':(n>=2&&n<=4?' strany':' stran')),
   nWords:n=>n.toLocaleString('cs')+(n===1?' slovo':(n>=2&&n<=4?' slova':' slov')),
-  pages:'stran', words:'slov',
-  pageOf:(a,b)=>'Strana '+a+' z '+b, prev:'Zpět', next:'Dál',
-  open:'Otevřít', del:'Smazat', rename:'Přejmenovat',
+  pageOf:(a,b)=>'Strana '+a+' z '+b,
+  open:'Otevřít', del:'Smazat',
   searchAll:'Všechna pravidla', nothing:'Nic takového jsem v pravidlech nenašel.',
-  tryBgg:'Zkusit BoardGameGeek', onBgg:'Hledat na BGG',
+  tryBgg:'Zkusit BoardGameGeek',
   hits:n=>n===1?'1 místo v pravidlech':(n<5?n+' místa v pravidlech':n+' míst v pravidlech'),
-  translate:'Přeložit', translating:'Překládám…', translated:'Česky',
+  translating:'Překládám…',
+  viewPage:'Stránka', viewText:'Text', fitW:'Na šířku',
+  tapHint:'Klepni na odstavec a pod stránkou se objeví překlad.',
+  tapHintText:'Klepni na odstavec a objeví se překlad.',
   noText:'V tomhle PDF není žádný text — nejspíš je to sken nebo fotka. '+
-    'Text z obrázku umí přečíst iPhone sám: podrž prst na obrázku a dej Kopírovat text.',
+    'Stránky se zobrazí, ale hledat v nich nejde. Text z obrázku umí přečíst '+
+    'iPhone sám: podrž prst na obrázku a dej Kopírovat text.',
   notPdf:'Tohle není PDF.',
-  canDo:'<b>Tahle verze pravidla najde, nevysvětlí je.</b> Umí přečíst PDF, '+
-    'rozdělit ho na strany, prohledat všechna pravidla naráz, skočit na '+
-    'Přípravu / Tah / Konec hry / Bodování a přeložit libovolný odstavec '+
-    'mezi češtinou a angličtinou. Neumí odpovědět vlastními slovy ani vymyslet '+
+  noLib:'Knihovnu na čtení PDF se nepodařilo načíst. Zkus aplikaci otevřít '+
+    'znovu s připojením — podruhé už funguje i bez signálu.',
+  noPdfKept:'PDF téhle knihy už v telefonu není, zůstal jen text. Stránku '+
+    'nevykreslím, ale hledat i číst text jde dál.',
+  renderFail:'Tuhle stránku se nepodařilo vykreslit. Přepni na Text.',
+  dropPdf:'Zahodit PDF', dropAllPdf:'Zahodit všechna PDF',
+  droppedPdf:'PDF zahozeno, text zůstal.',
+  noRoom:'Na PDF nezbylo v telefonu místo — text se uložil, stránka se '+
+    'nevykreslí. Zahoď jiná PDF v Úložišti a zkus to znovu.',
+  nBooks:n=>n+(n===1?' kniha':(n>=2&&n<=4?' knihy':' knih')),
+  stored:(n,txt,pdf)=>'Uloženo: <b>'+T.cs.nBooks(n)+'</b> pravidel — zhruba <b>'+
+    txt+'</b> textu a <b>'+pdf+'</b> samotných PDF.',
+  storeNote:'Stránka se kreslí ze samotného PDF, takže se PDF ukládá vedle '+
+    'textu. Jedna pravidla jsou pár MB; <b>Zahodit PDF</b> u knihy nebo tady '+
+    'u všech nechá text, hledání i překlad a vrátí místo — jen se přestane '+
+    'kreslit skutečná stránka.',
+  canDo:'<b>Tahle verze pravidla najde a ukáže, nevysvětlí je.</b> Vykreslí '+
+    'skutečnou stránku PDF se vším, jak ji vysázel vydavatel — sloupce, '+
+    'tabulky, ikony, obrázky — a přes ni položí vyhledávání: najde slovo ve '+
+    'všech pravidlech naráz a zvýrazní ho přímo na stránce. Umí skočit na '+
+    'Přípravu / Tah / Konec hry / Bodování a přeložit libovolný odstavec mezi '+
+    'češtinou a angličtinou. Neumí odpovědět vlastními slovy ani vymyslet '+
     'příklad — na to je potřeba jazykový model a klíč k němu.',
   howAdd:'V iPhonu: <b>Přidat pravidla</b> → otevře se <b>Soubory</b> → vyber PDF '+
     'z iCloud Drive nebo odkudkoli. Dá se jich vybrat víc naráz. Přečte se to '+
     'jednou a zůstane v telefonu — <b>i bez signálu</b>. Samotné PDF se nikam '+
     'neposílá.',
-  stored:(n,mb)=>'Uloženo: <b>'+n+'</b> pravidel, zhruba <b>'+mb+' MB</b> textu.',
+  oldLib:n=>'Z minulé verze zůstala v telefonu stará knihovna (<b>'+T.cs.nBooks(n)+
+    '</b>). Čtečka PDF se celá vyměnila: stránka se teď kreslí ze samotného PDF '+
+    'a text ze staré knihovny by byl pořád ten rozsypaný, bez háčků a čárek. '+
+    'Přidej prosím pravidla znovu — stará se dají rovnou smazat.',
+  dropOld:'Smazat starou knihovnu',
   wipeSure:'Opravdu smazat všechna uložená pravidla?',
+  dropSure:'Zahodit PDF u všech knih? Text, hledání i překlad zůstanou, '+
+    'skutečná stránka se přestane kreslit.',
+  delSure:t=>'Smazat „'+t+'“?',
   sections:{setup:'Příprava',turn:'Tah',actions:'Akce',end:'Konec hry',
     scoring:'Bodování',components:'Komponenty',overview:'Přehled'}
  },
@@ -225,27 +299,56 @@ const T={
   reading:'Reading', page:'page',
   nPages:n=>n+(n===1?' page':' pages'),
   nWords:n=>n.toLocaleString('en')+(n===1?' word':' words'),
-  pages:'pages', words:'words',
-  pageOf:(a,b)=>'Page '+a+' of '+b, prev:'Back', next:'Next',
-  open:'Open', del:'Delete', rename:'Rename',
+  pageOf:(a,b)=>'Page '+a+' of '+b,
+  open:'Open', del:'Delete',
   searchAll:'All rulebooks', nothing:'Nothing in the rulebooks covers that.',
-  tryBgg:'Try BoardGameGeek', onBgg:'Search on BGG',
+  tryBgg:'Try BoardGameGeek',
   hits:n=>n===1?'1 place in the rules':n+' places in the rules',
-  translate:'Translate', translating:'Translating…', translated:'In English',
-  noText:'This PDF has no text layer — it is a scan or a photo. An iPhone can '+
-    'read text off a picture itself: press and hold the image, then Copy Text.',
+  translating:'Translating…',
+  viewPage:'Page', viewText:'Text', fitW:'Fit width',
+  tapHint:'Tap a paragraph and its translation appears under the page.',
+  tapHintText:'Tap a paragraph for its translation.',
+  noText:'This PDF has no text layer — it is a scan or a photo. The pages will '+
+    'show, but nothing in them can be searched. An iPhone can read text off a '+
+    'picture itself: press and hold the image, then Copy Text.',
   notPdf:'That is not a PDF.',
-  canDo:'<b>This version finds rules, it does not explain them.</b> It reads a '+
-    'PDF, keeps it page by page, searches every rulebook at once, jumps to '+
-    'Setup / Turn / End of game / Scoring, and translates any paragraph between '+
-    'Czech and English. It cannot answer in its own words or invent an example — '+
-    'that needs a language model and a key for it.',
+  noLib:'The PDF library could not be loaded. Open the app once with a '+
+    'connection — after that it works with no signal.',
+  noPdfKept:'The PDF for this book is no longer on the phone, only its text. '+
+    'The page cannot be drawn, but searching and reading the text still work.',
+  renderFail:'That page could not be drawn. Switch to Text.',
+  dropPdf:'Drop the PDF', dropAllPdf:'Drop every PDF',
+  droppedPdf:'PDF dropped, the text stayed.',
+  noRoom:'No room left for the PDF — the text was saved, the page cannot be '+
+    'drawn. Drop another PDF under Storage and try again.',
+  nBooks:n=>n+(n===1?' rulebook':' rulebooks'),
+  stored:(n,txt,pdf)=>'Stored: <b>'+T.en.nBooks(n)+'</b> — about <b>'+txt+
+    '</b> of text and <b>'+pdf+'</b> of PDFs.',
+  storeNote:'The page is drawn from the PDF itself, so the PDF is kept beside '+
+    'the text. One rulebook is a few MB; <b>Drop the PDF</b> on a book, or here '+
+    'on all of them, keeps the text, the search and the translation and gives '+
+    'the space back — only the real page stops being drawn.',
+  canDo:'<b>This version finds rules and shows them, it does not explain them.</b> '+
+    'It draws the real PDF page exactly as the publisher set it — columns, '+
+    'tables, icons, diagrams — and lays the search over the top: a word is '+
+    'found across every rulebook at once and highlighted in place on the page. '+
+    'It jumps to Setup / Turn / End of game / Scoring and translates any '+
+    'paragraph between Czech and English. It cannot answer in its own words or '+
+    'invent an example — that needs a language model and a key for it.',
   howAdd:'On an iPhone: <b>Add a rulebook</b> opens <b>Files</b> — pick a PDF from '+
     'iCloud Drive or anywhere else. Several at once is fine. It is read once and '+
     'stays on the phone, <b>with no signal needed</b>. The PDF itself is never '+
     'sent anywhere.',
-  stored:(n,mb)=>'Stored: <b>'+n+'</b> rulebooks, about <b>'+mb+' MB</b> of text.',
+  oldLib:n=>'The old library from the previous version is still on the phone '+
+    '(<b>'+T.en.nBooks(n)+'</b>). The PDF reader has been replaced outright: a '+
+    'page is now drawn from the PDF itself, and the text in that old library '+
+    'is the broken text, with the Czech letters missing. Please add the '+
+    'rulebooks again — the old ones can go.',
+  dropOld:'Delete the old library',
   wipeSure:'Delete every stored rulebook?',
+  dropSure:'Drop the PDF of every book? The text, the search and the '+
+    'translation stay; the real page stops being drawn.',
+  delSure:t=>'Delete “'+t+'”?',
   sections:{setup:'Setup',turn:'Turn',actions:'Actions',end:'End of game',
     scoring:'Scoring',components:'Components',overview:'Overview'}
  }
@@ -266,6 +369,7 @@ function paintLang(){
   $('q').placeholder=UI==='cs'?'např. poušť, clo, konec hry':'e.g. desert, toll, end of game';
   $('canDo').innerHTML=t('canDo');
   $('howAdd').innerHTML=t('howAdd');
+  $('storeNote').innerHTML=t('storeNote');
   buildLib(); buildScope(); buildRead(); storeInfo();
   if($('q').value)runSearch();
 }
@@ -283,17 +387,49 @@ function showView(id){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
   scrollTo(0,0);
   if(id==='vSet')storeInfo();
+  if(id==='vRead'&&cur&&mode==='page')renderPage();
 }
 document.querySelector('nav').addEventListener('click',e=>{
   const b=e.target.closest('button[data-v]'); if(b)showView(b.dataset.v);
 });
 
+/* ===================== PDF.js =====================
+   Mozilla's reader, vendored rather than fetched from a CDN: it is what makes
+   the page on screen the publisher's actual page, and it is also what finally
+   gets the Czech letters right — font encodings, CID fonts and ligatures are
+   its job and it has been doing it in every browser's PDF viewer for years.
+   The 3.x legacy build on purpose: 4.x is written with class static blocks,
+   which an iPhone SE 1st generation on iOS 15 cannot even parse. */
+const LIB='./vendor/pdf.min.js';
+let libP=null;
+function lib(){
+  if(libP)return libP;
+  libP=new Promise((ok,no)=>{
+    if(self.pdfjsLib)return ok(self.pdfjsLib);
+    const s=document.createElement('script');
+    s.src=LIB;
+    s.onload=()=>self.pdfjsLib?ok(self.pdfjsLib):no(new Error('no-lib'));
+    s.onerror=()=>no(new Error('no-lib'));
+    document.head.appendChild(s);
+  }).then(L=>{
+    L.GlobalWorkerOptions.workerSrc='./vendor/pdf.worker.min.js';
+    return L;
+  });
+  libP.catch(()=>{libP=null;});
+  return libP;
+}
+const DOCOPT={standardFontDataUrl:'./vendor/standard_fonts/'};
+async function openDoc(bytes){
+  const L=await lib();
+  return L.getDocument(Object.assign({data:bytes},DOCOPT)).promise;
+}
+
 /* ===================== the shelf =====================
-   A rulebook is pages, an index and a few headings — tens of megabytes once
-   the collection grows, which is far past what localStorage will hold, so it
-   lives in IndexedDB. Only the list is kept in memory; a book's pages are
-   fetched when it is opened or when the index says it has a hit. */
-const DB='rc.books.v1';
+   A rulebook is its pages of text, an index, a few headings — and now the PDF
+   itself, because the page on screen is drawn from it. Tens of megabytes once
+   the collection grows, far past what localStorage holds, so it lives in
+   IndexedDB. Only the list is kept in memory. */
+const DB='rc.books.v2';
 let db=null;
 function open_(){
   return new Promise((ok,no)=>{
@@ -313,49 +449,162 @@ const idbPut=b=>new Promise((ok,no)=>{const r=tx('readwrite').put(b);r.onsuccess
 const idbDel=id=>new Promise((ok,no)=>{const r=tx('readwrite').delete(id);r.onsuccess=()=>ok();r.onerror=()=>no(r.error);});
 const idbClear=()=>new Promise((ok,no)=>{const r=tx('readwrite').clear();r.onsuccess=()=>ok();r.onerror=()=>no(r.error);});
 
-let shelf=[];                 /* {id,title,lang,pages:n,words,bgg} — no text */
+/* The store before this one holds pages of text pulled out by the reader this
+   version threw away — the one that dropped Czech letters. There is no PDF
+   beside them to redraw from, so there is nothing worth migrating: say what
+   happened, offer to clear it, and let the rulebooks be added again. */
+let oldCount=0;
+async function findOldLibrary(){
+  try{
+    const d=await new Promise((ok,no)=>{
+      const r=indexedDB.open('rc.books.v1',1);
+      r.onupgradeneeded=()=>{try{r.result.createObjectStore('books',{keyPath:'id'});}catch(e){}};
+      r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error);
+    });
+    let n=0;
+    try{
+      n=await new Promise((ok,no)=>{
+        const q=d.transaction('books').objectStore('books').count();
+        q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error);
+      });
+    }catch(e){}
+    d.close();
+    if(!n){indexedDB.deleteDatabase('rc.books.v1');return 0;}
+    return n;
+  }catch(e){ return 0; }
+}
+function buildOldLib(){
+  const box=$('oldLib');
+  if(!oldCount){box.innerHTML='';return;}
+  box.innerHTML=`<div class="warn" style="margin-bottom:10px">${t('oldLib')(oldCount)}
+    <div class="acts"><button class="btn sm" id="killOld">${t('dropOld')}</button></div></div>`;
+  $('killOld').onclick=()=>{
+    indexedDB.deleteDatabase('rc.books.v1');
+    oldCount=0; buildOldLib(); storeInfo();
+  };
+}
+
+let shelf=[];          /* {id,title,lang,pages,words,bgg,pdfBytes} — no text, no PDF */
 async function loadShelf(){
   const all=await idbAll();
   shelf=all.map(b=>({id:b.id,title:b.title,lang:b.lang,pages:b.pages.length,
-                     words:b.words,bgg:b.bgg||'',bytes:b.bytes||0}))
+                     words:b.words,bgg:b.bgg||'',
+                     pdfBytes:b.pdf?(b.pdf.size||0):0}))
            .sort((a,b)=>a.title.localeCompare(b.title,'cs'));
 }
 
+let openMenu='';
 function buildLib(){
+  buildOldLib();
   const L=$('libList');
   $('libEmpty').classList.toggle('hide',shelf.length>0);
   L.innerHTML=shelf.map(b=>`
-    <button class="book" data-open="${esc(b.id)}">
-      <span class="ico">📕</span>
-      <span style="flex:1;min-width:0">
-        <span class="t">${esc(b.title)}</span>
-        <span class="m">${t('nPages')(b.pages)} · ${t('nWords')(b.words)}
-          · <span class="badge" style="margin:0">${b.lang==='cs'?'🇨🇿 CZ':'🇬🇧 EN'}</span></span>
-      </span>
-    </button>`).join('');
+    <div class="book">
+      <div class="row">
+        <button class="head" data-open="${esc(b.id)}">
+          <span class="ico">${b.pdfBytes?'📕':'📝'}</span>
+          <span style="flex:1;min-width:0">
+            <span class="t">${esc(b.title)}</span>
+            <span class="m">${t('nPages')(b.pages)} · ${t('nWords')(b.words)}
+              ${b.pdfBytes?' · '+size(b.pdfBytes):''}
+              · <span class="badge" style="margin:0">${flag(b.lang)}</span></span>
+          </span>
+        </button>
+        <button class="more" data-more="${esc(b.id)}">⋯</button>
+      </div>
+      <div class="acts ${openMenu===b.id?'':'hide'}">
+        <button class="btn sm" data-open="${esc(b.id)}">${t('open')}</button>
+        ${b.pdfBytes?`<button class="btn sm" data-drop="${esc(b.id)}">${t('dropPdf')}</button>`:''}
+        <button class="btn sm" data-del="${esc(b.id)}">${t('del')}</button>
+      </div>
+    </div>`).join('');
   L.querySelectorAll('[data-open]').forEach(n=>n.onclick=()=>openBook(n.dataset.open));
+  L.querySelectorAll('[data-more]').forEach(n=>n.onclick=()=>{
+    openMenu=openMenu===n.dataset.more?'':n.dataset.more; buildLib();
+  });
+  L.querySelectorAll('[data-drop]').forEach(n=>n.onclick=()=>dropPdf(n.dataset.drop));
+  L.querySelectorAll('[data-del]').forEach(n=>n.onclick=async()=>{
+    const b=shelf.find(x=>x.id===n.dataset.del);
+    if(!confirm(t('delSure')(b?b.title:'')))return;
+    await idbDel(n.dataset.del);
+    if(cur&&cur.id===n.dataset.del){cur=null;closeDoc();}
+    await loadShelf(); buildLib(); buildScope(); buildRead(); storeInfo();
+  });
 }
 
-/* ===================== reading a rulebook in ===================== */
-let worker=null, jobs={}, jobSeq=0;
-function reader(){
-  if(worker)return worker;
-  worker=new Worker('./pdf-worker.js');
-  worker.onmessage=e=>{
-    const m=e.data||{}, j=jobs[m.id];
-    if(!j)return;
-    if(m.type==='progress')j.onp&&j.onp(m.page,m.of);
-    else if(m.type==='book'){j.ok(m.book);delete jobs[m.id];}
-    else if(m.type==='error'){j.no(new Error(m.message));delete jobs[m.id];}
-  };
-  worker.onerror=()=>{for(const k in jobs){jobs[k].no(new Error('reader failed'));delete jobs[k];}};
-  return worker;
+async function dropPdf(id){
+  const rec=await idbGet(id);
+  if(!rec)return;
+  delete rec.pdf;
+  await idbPut(rec);
+  if(cur&&cur.id===id){cur=rec;closeDoc();mode='text';buildRead();}
+  await loadShelf(); buildLib(); storeInfo();
+  toast(t('droppedPdf'));
 }
-function readPdf(buf,onp){
-  const id='j'+(++jobSeq);
-  return new Promise((ok,no)=>{ jobs[id]={ok:ok,no:no,onp:onp};
-    reader().postMessage({type:'read',id:id,buf:buf},[buf]); });
-}
+
+/* ===================== reading a rulebook in =====================
+   Parsing happens in PDF.js's own worker, so the screen stays alive; what runs
+   here is the cheap part — lines into columns, columns into paragraphs, and
+   the word index. The PDF is kept, because the page is drawn from it. */
+$('pick').onchange=async e=>{
+  const files=[...e.target.files];
+  e.target.value='';
+  if(!files.length)return;
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    const where=files.length>1?` (${i+1}/${files.length})`:'';
+    const say=extra=>$('importMsg').innerHTML=
+      `<div class="note"><span class="sp"></span>${t('reading')} ${esc(f.name)}${where}${extra||''}</div>`;
+    say();
+    let doc=null;
+    try{
+      const buf=await f.arrayBuffer();
+      /* the Blob first: PDF.js transfers the array buffer to its worker and
+         detaches it, so a copy taken afterwards would be empty */
+      const blob=new Blob([buf],{type:'application/pdf'});
+      doc=await openDoc(new Uint8Array(buf));
+      const pages=[];
+      for(let n=1;n<=doc.numPages;n++){
+        say(` — ${t('page')} ${n}/${doc.numPages}`);
+        const page=await doc.getPage(n);
+        const vp=page.getViewport({scale:1});
+        const tc=await page.getTextContent();
+        const L=PDFText.layout(tc.items,vp.width,vp.height);
+        pages.push({n:n,lines:PDFText.slim(L.lines),cols:L.cols});
+        page.cleanup();
+        if(n%4===0)await sleep(0);
+      }
+      const words=pages.reduce((a,p)=>a+p.lines.reduce(
+        (b,l)=>b+l.t.split(/\s+/).filter(Boolean).length,0),0);
+      const h=PDFText.headings(pages);
+      const rec={id:'b'+Date.now()+'-'+i,
+        title:cleanTitle(f.name,shelf.map(x=>x.title)),bgg:'',added:Date.now(),
+        pdf:blob, pages:pages, words:words,
+        lang:words?PDFText.guessLang(pages):'', index:PDFText.buildIndex(pages),
+        headings:h.list, bodySize:h.body};
+      let kept=true;
+      try{ await idbPut(rec); }
+      catch(err){
+        delete rec.pdf; kept=false;
+        await idbPut(rec);                       /* the text is worth keeping */
+      }
+      await loadShelf(); buildLib(); buildScope();
+      $('importMsg').innerHTML=
+        `<div class="warn ${kept?'ok':''}">${esc(rec.title)} — `+
+        `${t('nPages')(rec.pages.length)}, ${t('nWords')(rec.words)}`+
+        ` · ${flag(rec.lang)}`+
+        (words?'':`<br>${t('noText')}`)+
+        (kept?'':`<br>${t('noRoom')}`)+`</div>`;
+    }catch(err){
+      const why=err.message==='no-lib'?t('noLib')
+        :/InvalidPDF|not-a-pdf/i.test(err.name+' '+err.message)?t('notPdf')
+        :esc(err.message||String(err));
+      $('importMsg').innerHTML=`<div class="warn bad"><b>${esc(f.name)}</b><br>${why}</div>`;
+    }finally{
+      if(doc)try{doc.destroy();}catch(e2){}
+    }
+  }
+};
 
 /* A file name is the only title there is, so clean it carefully: strip the
    words every rulebook has, keep everything that distinguishes one file from
@@ -370,34 +619,6 @@ function cleanTitle(name,taken){
   if(!taken||!taken.some(x=>x.toLowerCase()===s.toLowerCase()))return s;
   return stem.charAt(0).toUpperCase()+stem.slice(1);     /* keep them apart */
 }
-
-$('pick').onchange=async e=>{
-  const files=[...e.target.files];
-  e.target.value='';
-  if(!files.length)return;
-  for(let i=0;i<files.length;i++){
-    const f=files[i];
-    const where=files.length>1?` (${i+1}/${files.length})`:'';
-    $('importMsg').innerHTML=`<div class="note"><span class="sp"></span>${t('reading')} ${esc(f.name)}${where}</div>`;
-    try{
-      const buf=await f.arrayBuffer();
-      const book=await readPdf(buf,(page,of)=>{
-        $('importMsg').innerHTML=`<div class="note"><span class="sp"></span>${t('reading')} `+
-          `${esc(f.name)}${where} — ${t('page')} ${page}/${of}</div>`;
-      });
-      const rec={id:'b'+Date.now()+'-'+i,title:cleanTitle(f.name,shelf.map(x=>x.title)),bgg:'',
-        bytes:f.size,added:Date.now(),...book};
-      await idbPut(rec);
-      await loadShelf(); buildLib(); buildScope();
-      $('importMsg').innerHTML=`<div class="warn ok">${esc(rec.title)} — `+
-        `${t('nPages')(rec.pages.length)}, ${t('nWords')(rec.words)}`+
-        ` · ${rec.lang==='cs'?'🇨🇿':'🇬🇧'}</div>`;
-    }catch(err){
-      const why=err.message==='no-text'?t('noText'):err.message==='not-a-pdf'?t('notPdf'):esc(err.message);
-      $('importMsg').innerHTML=`<div class="warn bad"><b>${esc(f.name)}</b><br>${why}</div>`;
-    }
-  }
-};
 
 /* ===================== searching =====================
    The index maps a word to the pages it is on, so choosing which pages to
@@ -415,16 +636,11 @@ function buildScope(){
 
 const tokensOf=q=>fold(q).split(/[^a-z0-9]+/).filter(w=>w.length>2);
 
-function snippet(line,toks,phrase){
-  const f=fold(line);
-  let at=phrase?f.indexOf(phrase):-1;
-  if(at<0)for(const w of toks){const i=f.indexOf(w);if(i>=0&&(at<0||i<at))at=i;}
-  if(at<0)at=0;
-  const from=Math.max(0,at-90), to=Math.min(line.length,at+190);
-  let s=esc((from?'… ':'')+line.slice(from,to)+(to<line.length?' …':''));
-  /* Fold-insensitive marking, so a query typed without diacritics still
-     highlights the word that has them. One pass only: marking twice nests the
-     tags and the second pass then matches inside them. */
+/* Fold-insensitive marking, so a query typed without diacritics still
+   highlights the word that has them. One pass only: marking twice nests the
+   tags and the second pass then matches inside them. */
+function markAll(text,toks,phrase){
+  let s=esc(text);
   const all=(phrase?[phrase]:[]).concat(toks).filter(Boolean)
     .sort((a,b)=>b.length-a.length);
   for(const w of all){
@@ -442,6 +658,17 @@ function snippet(line,toks,phrase){
     }).join('');
   }
   return s;
+}
+/* A search result shows a window around the hit; the reader never clips, which
+   is why the two are separate — a paragraph cut off at 280 characters is the
+   kind of thing that makes a rulebook unreadable. */
+function snippet(line,toks,phrase){
+  const f=fold(line);
+  let at=phrase?f.indexOf(phrase):-1;
+  if(at<0)for(const w of toks){const i=f.indexOf(w);if(i>=0&&(at<0||i<at))at=i;}
+  if(at<0)at=0;
+  const from=Math.max(0,at-90), to=Math.min(line.length,at+190);
+  return (from?'… ':'')+markAll(line.slice(from,to),toks,phrase)+(to<line.length?' …':'');
 }
 
 let searchT=null;
@@ -509,19 +736,43 @@ async function runSearch(){
   });
 }
 
-/* ===================== the reader ===================== */
+/* ===================== the reader =====================
+   Two ways to read the same page, and the first one is the point of all this:
+   the publisher's page, drawn from the PDF, with the search hit highlighted
+   where it actually sits. Text is the fallback — for a page too heavy to draw,
+   for a book whose PDF has been dropped, and for anyone who would rather read
+   a plain column on a small screen. */
 let cur=null, curPage=1, mark='';
+let mode=localStorage.getItem('rc.mode.v1')==='text'?'text':'page';
+let zoom=1;
+let doc=null, docId='', rTask=null, renderSeq=0, paras=[], selPara=-1;
+
+function closeDoc(){
+  if(rTask){try{rTask.cancel();}catch(e){}rTask=null;}
+  if(doc){try{doc.destroy();}catch(e){}}
+  doc=null; docId='';
+}
+
 async function openBook(id,page,hl){
-  cur=await idbGet(id);
-  if(!cur)return;
+  const rec=await idbGet(id);
+  if(!rec)return;
+  if(!cur||cur.id!==id)closeDoc();
+  cur=rec;
   curPage=Math.min(Math.max(1,page||1),cur.pages.length);
   mark=hl||'';
+  zoom=1; selPara=-1;
+  if(!cur.pdf)mode='text';
   buildRead(); showView('vRead');
 }
+
 function buildRead(){
+  $('trBox').innerHTML=''; selPara=-1;
   if(!cur){
+    $('title').textContent='Rules coach';
     $('readHead').innerHTML=`<div class="card"><div class="note">${t('emptyLib')}</div></div>`;
     $('jump').innerHTML=''; $('pageBox').innerHTML=''; $('pager').innerHTML='';
+    $('readMsg').innerHTML=''; $('rbar').classList.add('hide');
+    $('stage').classList.add('hide');
     return;
   }
   $('title').textContent=cur.title;
@@ -529,7 +780,7 @@ function buildRead(){
       <div class="row"><span style="flex:1;min-width:0">
         <b style="word-break:break-word">${esc(cur.title)}</b>
         <div class="m note">${t('nPages')(cur.pages.length)} ·
-          ${cur.lang==='cs'?'🇨🇿 CZ':'🇬🇧 EN'}</div></span>
+          ${flag(cur.lang)}</div></span>
         <button class="btn" id="bggBtn" style="min-height:40px">BGG</button>
       </div></div>`;
   $('bggBtn').onclick=()=>bgg(cur.id);
@@ -539,26 +790,202 @@ function buildRead(){
   const chips=(cur.headings||[]).filter(h=>h.kind&&!seen[h.kind]&&(seen[h.kind]=1))
     .map(h=>`<span class="badge" data-j="${h.page}">${esc(names[h.kind]||h.kind)} · ${h.page}</span>`).join('');
   $('jump').innerHTML=chips;
-  $('jump').querySelectorAll('[data-j]').forEach(n=>n.onclick=()=>{curPage=+n.dataset.j;paintPage();});
+  $('jump').querySelectorAll('[data-j]').forEach(n=>n.onclick=()=>{
+    curPage=+n.dataset.j; selPara=-1; paintPage();
+  });
   paintPage();
 }
+
+function paintBar(){
+  const hasPdf=!!(cur&&cur.pdf);
+  $('rbar').classList.remove('hide');
+  $('rbar').innerHTML=
+    `<div class="lang" style="flex:none">
+       <button id="mPage"${hasPdf?'':' disabled'} class="${mode==='page'&&hasPdf?'on':''}">${t('viewPage')}</button>
+       <button id="mText" class="${mode==='text'||!hasPdf?'on':''}">${t('viewText')}</button>
+     </div>
+     <span class="grow"></span>`+
+    (mode==='page'&&hasPdf
+      ? `<button class="btn sm" id="zOut">−</button>
+         <button class="btn sm" id="zFit">${Math.round(zoom*100)}%</button>
+         <button class="btn sm" id="zIn">+</button>` : '');
+  $('mPage').onclick=()=>{if(!hasPdf)return;setMode('page');};
+  $('mText').onclick=()=>setMode('text');
+  if(mode==='page'&&hasPdf){
+    $('zOut').onclick=()=>setZoom(zoom/1.4);
+    $('zIn').onclick=()=>setZoom(zoom*1.4);
+    $('zFit').onclick=()=>setZoom(1);
+  }
+}
+function setMode(m){
+  mode=m; localStorage.setItem('rc.mode.v1',m);
+  selPara=-1; $('trBox').innerHTML='';
+  paintPage();
+}
+function setZoom(z){
+  zoom=Math.max(1,Math.min(4,z));
+  paintBar(); renderPage();
+}
+
 function paintPage(){
-  const p=cur.pages[curPage-1]||{lines:[]};
-  const big=(cur.bodySize||0)*1.18;
-  const toks=mark?tokensOf(mark):[];
-  $('pageBox').innerHTML=p.lines.map((l,i)=>{
-    const body=toks.length?snippet(l.t,toks,''):esc(l.t);
-    return l.s>=big&&l.t.length<90
-      ? `<div class="h" style="font-size:${Math.min(22,13+ (l.s-(cur.bodySize||10)))}px">${body}</div>`
-      : `<p data-p="${i}">${body}</p>`;
-  }).join('')||`<div class="note">—</div>`;
-  $('pageBox').querySelectorAll('p[data-p]').forEach(n=>n.onclick=()=>pickPara(n,p.lines[+n.dataset.p].t));
+  if(!cur)return;
+  paintBar();
   $('pager').innerHTML=
     `<button class="btn" id="pPrev"${curPage<=1?' disabled':''}>←</button>`+
     `<span class="mid">${t('pageOf')(curPage,cur.pages.length)}</span>`+
     `<button class="btn" id="pNext"${curPage>=cur.pages.length?' disabled':''}>→</button>`;
-  $('pPrev').onclick=()=>{if(curPage>1){curPage--;paintPage();scrollTo(0,0);}};
-  $('pNext').onclick=()=>{if(curPage<cur.pages.length){curPage++;paintPage();scrollTo(0,0);}};
+  $('pPrev').onclick=()=>{if(curPage>1){curPage--;selPara=-1;$('trBox').innerHTML='';paintPage();scrollTo(0,0);}};
+  $('pNext').onclick=()=>{if(curPage<cur.pages.length){curPage++;selPara=-1;$('trBox').innerHTML='';paintPage();scrollTo(0,0);}};
+
+  if(mode==='page'&&cur.pdf){
+    $('pageBox').innerHTML='';
+    $('stage').classList.remove('hide');
+    $('readMsg').innerHTML=`<div class="note" style="margin:8px 0 0">${t('tapHint')}</div>`;
+    renderPage();
+  }else{
+    $('stage').classList.add('hide');
+    $('readMsg').innerHTML=cur.pdf?''
+      :`<div class="warn" style="margin-bottom:10px">${t('noPdfKept')}</div>`;
+    paintText();
+  }
+}
+
+/* ---------- the page itself ---------- */
+async function renderPage(){
+  if(!cur||!cur.pdf||mode!=='page')return;
+  const my=++renderSeq;
+  const stage=$('stage'), sheet=$('sheet'), cv=$('cv'), ovl=$('ovl');
+  stage.classList.add('busy');
+  ovl.innerHTML='';
+  try{
+    if(!doc||docId!==cur.id){
+      closeDoc();
+      const bytes=new Uint8Array(await cur.pdf.arrayBuffer());
+      const d=await openDoc(bytes);
+      if(my!==renderSeq){try{d.destroy();}catch(e){} return;}
+      doc=d; docId=cur.id;
+    }
+    const page=await doc.getPage(Math.min(curPage,doc.numPages));
+    if(my!==renderSeq)return;
+    const base=page.getViewport({scale:1});
+    const avail=Math.max(200,stage.clientWidth-2);
+    const css=(avail/base.width)*zoom;
+    /* An old iPhone will not allocate an unbounded canvas: cap the long side
+       and the total area, and let it blur rather than fail. */
+    const dpr=Math.min(self.devicePixelRatio||1,2);
+    let out=Math.min(css*dpr,
+      4096/Math.max(base.width,base.height),
+      Math.sqrt(12e6/(base.width*base.height)));
+    if(!(out>0))out=css;
+    const vp=page.getViewport({scale:out});
+    cv.width=Math.floor(vp.width); cv.height=Math.floor(vp.height);
+    const w=Math.round(base.width*css), h=Math.round(base.height*css);
+    cv.style.width=w+'px'; cv.style.height=h+'px';
+    sheet.style.width=w+'px'; sheet.style.height=h+'px';
+    if(rTask){try{rTask.cancel();}catch(e){}}
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+    rTask=page.render({canvasContext:ctx,viewport:vp});
+    await rTask.promise;
+    rTask=null;
+    if(my!==renderSeq)return;
+
+    /* the search layer over the page: the same lines the index was built from,
+       with the geometry recomputed here so a hit lands where it is printed */
+    const tc=await page.getTextContent();
+    if(my!==renderSeq)return;
+    const L=PDFText.layout(tc.items,base.width,base.height);
+    paras=groupParas(L.lines);
+    const toks=mark?tokensOf(mark):[];
+    let html='';
+    for(let i=0;i<paras.length;i++){
+      const b=paras[i].box;
+      html+=`<div class="pbox${i===selPara?' on':''}" data-p="${i}" style="left:${(b.x*css).toFixed(1)}px;`+
+        `top:${(b.y*css).toFixed(1)}px;width:${(b.w*css).toFixed(1)}px;height:${(b.h*css).toFixed(1)}px"></div>`;
+    }
+    if(toks.length)for(const m of marksFor(L.lines,toks))
+      html+=`<div class="hbox" style="left:${(m.x*css).toFixed(1)}px;top:${(m.y*css).toFixed(1)}px;`+
+        `width:${(m.w*css).toFixed(1)}px;height:${(m.h*css).toFixed(1)}px"></div>`;
+    ovl.innerHTML=html;
+    ovl.querySelectorAll('[data-p]').forEach(n=>n.onclick=()=>pickPara(+n.dataset.p));
+    page.cleanup();
+    /* the stage grows to the page's full height, so the window is the
+       scroller; only sideways, when zoomed in, does the stage scroll itself */
+    stage.scrollLeft=0;
+    if(toks.length){
+      const first=ovl.querySelector('.hbox');
+      if(first)setTimeout(()=>first.scrollIntoView({block:'center'}),80);
+    }
+    $('readMsg').innerHTML=`<div class="note" style="margin:8px 0 0">${t('tapHint')}</div>`;
+  }catch(err){
+    if(my!==renderSeq)return;
+    if(err&&(err.name==='RenderingCancelledException'))return;
+    $('readMsg').innerHTML=`<div class="warn bad" style="margin:8px 0 0">`+
+      `${err&&err.message==='no-lib'?t('noLib'):t('renderFail')}</div>`;
+  }finally{
+    if(my===renderSeq)stage.classList.remove('busy');
+  }
+}
+
+/* lines → paragraphs, and the box that holds each one */
+function groupParas(lines){
+  const out=[];
+  for(const l of lines){
+    const g=out[out.length-1];
+    if(g&&g.p===l.p){g.lines.push(l);}
+    else out.push({p:l.p,lines:[l]});
+  }
+  for(const g of out){
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for(const l of g.lines){
+      x0=Math.min(x0,l.x); y0=Math.min(y0,l.y);
+      x1=Math.max(x1,l.x+l.w); y1=Math.max(y1,l.y+l.h);
+    }
+    g.box={x:x0-1,y:y0-1,w:(x1-x0)+2,h:(y1-y0)+2};
+    g.text=g.lines.map(l=>l.t).join(' ');
+  }
+  return out;
+}
+
+/* where a search word is printed. PDF.js hands back runs of text, not single
+   words, so the box inside a run is placed by character count — close enough
+   to point at the word, which is all a highlight has to do. */
+function marksFor(lines,toks){
+  const out=[];
+  for(const l of lines)for(const it of (l.it||[])){
+    const f=fold(it.t), len=it.t.length||1;
+    for(const w of toks){
+      let i=0;
+      for(;;){
+        const j=f.indexOf(w,i);
+        if(j<0)break;
+        out.push({x:it.x+it.w*(j/len),y:it.y,w:Math.max(2,it.w*(w.length/len)),h:it.h});
+        i=j+w.length;
+        if(out.length>400)return out;
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------- the same page as plain text ---------- */
+function paintText(){
+  const p=cur.pages[curPage-1]||{lines:[]};
+  const big=(cur.bodySize||0)*1.18;
+  const toks=mark?tokensOf(mark):[];
+  paras=groupParas(p.lines);
+  let html='';
+  for(let i=0;i<paras.length;i++){
+    const g=paras[i];
+    const txt=g.text;
+    const body=toks.length?markAll(txt,toks,''):esc(txt);
+    const head=g.lines[0].s>=big&&txt.length<90;
+    html+=head
+      ? `<div class="h" data-p="${i}" style="font-size:${Math.min(22,13+(g.lines[0].s-(cur.bodySize||10)))}px">${body}</div>`
+      : `<p data-p="${i}">${body}</p>`;
+  }
+  $('pageBox').innerHTML=html||`<div class="note">—</div>`;
+  $('pageBox').querySelectorAll('[data-p]').forEach(n=>n.onclick=()=>pickPara(+n.dataset.p));
   if(toks.length){
     const first=$('pageBox').querySelector('mark');
     if(first)setTimeout(()=>first.scrollIntoView({block:'center',behavior:'smooth'}),120);
@@ -566,21 +993,35 @@ function paintPage(){
 }
 
 /* Tap a paragraph to have it in the other language. The rulebook stays as it
-   is; the translation sits under it, so the original is never replaced. */
-let selected=null;
-function pickPara(node,text){
-  if(selected&&selected!==node)selected.classList.remove('sel');
-  const already=node.nextElementSibling&&node.nextElementSibling.classList.contains('tr');
-  if(already){node.nextElementSibling.remove();node.classList.remove('sel');selected=null;return;}
-  node.classList.add('sel'); selected=node;
-  const box=document.createElement('div');
-  box.className='tr';
-  box.innerHTML=`<div class="lbl">${t('translating')}</div>`;
-  node.after(box);
-  translate(text,cur.lang==='cs'?'cs':'en',cur.lang==='cs'?'en':'cs').then(r=>{
-    box.innerHTML=`<div class="lbl">${esc(r.via)} · ${cur.lang==='cs'?'EN':'CZ'}</div>`+esc(r.text);
+   is — the page is not touched, the translation appears below it, so the
+   original is always there to check against. */
+function pickPara(i){
+  const g=paras[i];
+  if(!g)return;
+  if(selPara===i){
+    selPara=-1; $('trBox').innerHTML='';
+    document.querySelectorAll('.pbox.on,.pg .sel').forEach(n=>n.classList.remove('on','sel'));
+    return;
+  }
+  selPara=i;
+  document.querySelectorAll('.pbox').forEach(n=>n.classList.toggle('on',+n.dataset.p===i));
+  document.querySelectorAll('.pg [data-p]').forEach(n=>n.classList.toggle('sel',+n.dataset.p===i));
+  const box=$('trBox');
+  box.innerHTML=`<div class="tr"><div class="lbl">${t('translating')}</div>`+
+    `<div class="src">${esc(g.text)}</div><span class="sp"></span></div>`;
+  /* on a full A4 page the panel is a long way below the paragraph that was
+     tapped, and a translation nobody can see has not happened */
+  setTimeout(()=>{const n=box.firstChild;if(n&&n.scrollIntoView)
+    n.scrollIntoView({block:'nearest',behavior:'smooth'});},60);
+  const from=cur.lang==='cs'?'cs':'en', to=cur.lang==='cs'?'en':'cs';
+  translate(g.text,from,to).then(r=>{
+    if(selPara!==i)return;
+    box.innerHTML=`<div class="tr"><div class="lbl">${esc(r.via)} · ${to.toUpperCase()}</div>`+
+      `<div class="src">${esc(g.text)}</div>${esc(r.text)}</div>`;
   }).catch(e=>{
-    box.innerHTML=`<div class="lbl">—</div>${esc(e.message||'offline')}`;
+    if(selPara!==i)return;
+    box.innerHTML=`<div class="tr"><div class="lbl">—</div>`+
+      `<div class="src">${esc(g.text)}</div>${esc(e.message||'offline')}</div>`;
   });
 }
 
@@ -596,12 +1037,12 @@ function withTimeout(ms){
   return {signal:c.signal,done:()=>clearTimeout(id)};
 }
 async function getJson(url,ms){
-  const t=withTimeout(ms||9000);
+  const w=withTimeout(ms||9000);
   try{
-    const r=await fetch(url,{signal:t.signal});
+    const r=await fetch(url,{signal:w.signal});
     if(!r.ok)throw new Error('http '+r.status);
     return await r.json();
-  }finally{ t.done(); }
+  }finally{ w.done(); }
 }
 /* Split on sentence ends by hand. A look-behind would read better and an
    iPhone SE 1st generation, stuck on iOS 15, cannot parse one — the whole
@@ -619,12 +1060,12 @@ function sentences(text){
   return out.map(s=>s.trim()).filter(Boolean);
 }
 function chunks(text,max){
-  const out=[]; let cur='';
+  const out=[]; let c='';
   for(const part of sentences(text)){
-    if((cur+' '+part).trim().length>max){ if(cur)out.push(cur.trim()); cur=part; }
-    else cur=(cur?cur+' ':'')+part;
+    if((c+' '+part).trim().length>max){ if(c)out.push(c.trim()); c=part; }
+    else c=(c?c+' ':'')+part;
   }
-  if(cur.trim())out.push(cur.trim());
+  if(c.trim())out.push(c.trim());
   return out.length?out:[text];
 }
 const TRANSLATORS=[
@@ -690,32 +1131,47 @@ function bgg(bookId){
 
 /* ===================== housekeeping ===================== */
 async function storeInfo(){
-  const mb=shelf.reduce((a,b)=>a+(b.words*6),0)/1048576;
+  const txt=shelf.reduce((a,b)=>a+(b.words*6),0);
+  const pdf=shelf.reduce((a,b)=>a+b.pdfBytes,0);
   let extra='';
   try{
     if(navigator.storage&&navigator.storage.estimate){
       const e=await navigator.storage.estimate();
-      extra=` (${(e.usage/1048576).toFixed(0)} / ${(e.quota/1048576).toFixed(0)} MB)`;
+      extra=` (${mb(e.usage).toFixed(0)} / ${mb(e.quota).toFixed(0)} MB)`;
     }
   }catch(e){}
-  $('storeInfo').innerHTML=t('stored')(shelf.length,mb.toFixed(1))+extra;
+  $('storeInfo').innerHTML=t('stored')(shelf.length,size(txt),size(pdf))+extra;
+  $('dropAll').disabled=!shelf.some(b=>b.pdfBytes>0);
 }
+$('dropAll').onclick=async()=>{
+  if(!confirm(t('dropSure')))return;
+  for(const b of shelf.slice())if(b.pdfBytes)await dropPdf(b.id);
+};
 $('wipe').onclick=async()=>{
   if(!confirm(t('wipeSure')))return;
-  await idbClear(); cur=null; await loadShelf();
+  await idbClear(); cur=null; closeDoc(); await loadShelf();
   buildLib(); buildScope(); buildRead(); storeInfo();
   toast(UI==='cs'?'Smazáno':'Deleted');
 };
+
+/* a turned phone changes the width the page is drawn at */
+let rsT=null;
+addEventListener('resize',()=>{
+  clearTimeout(rsT);
+  rsT=setTimeout(()=>{if(cur&&mode==='page'&&$('vRead').classList.contains('on'))renderPage();},250);
+});
 
 /* ===================== start ===================== */
 (async()=>{
   try{
     await open_();
     await loadShelf();
+    oldCount=await findOldLibrary();
   }catch(e){
     toast(UI==='cs'?'Úložiště se nepodařilo otevřít':'Could not open storage',5000);
   }
   paintLang();
+  lib().catch(()=>{});           /* warm it up; it is local and cached */
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker'in navigator)
     navigator.serviceWorker.register('./sw.js').catch(()=>{});

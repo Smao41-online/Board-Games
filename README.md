@@ -7,7 +7,7 @@ game works, and worked examples of the rules people always get wrong.
 **Open it:** <https://smao41-online.github.io/Board-Games/rules/> in **Safari** →
 Share → **Add to Home Screen**.
 
-**Status: the keyless half is built and working.** It reads rulebooks, searches
+**Status: the keyless half is built and working.** It shows rulebooks, searches
 them, navigates them and translates them. It does **not** yet answer in its own
 words or write examples — that needs a language model and a key, and the
 decision was to build everything that works without one first.
@@ -19,14 +19,47 @@ decision was to build everything that works without one first.
 | | |
 |---|---|
 | **Load a rulebook** | Add a PDF from Files — iCloud Drive, an email attachment, anywhere. Several at once. Read once, kept on the phone. |
-| **Search every rulebook at once** | Type `clo` or `toll` and get the passages, by book and page, with the word marked. Diacritics optional: `pousti` finds *poušti*. |
+| **Read the real page** | The publisher's page, drawn from the PDF: columns, tables, icons, diagrams, all of it. Not a stripped-down copy. |
+| **Search every rulebook at once** | Type `clo` or `toll` and get the passages, by book and page. Diacritics optional: `pousti` finds *poušti*. |
+| **The hit is marked where it is printed** | Open a result and the word is highlighted **on the page itself**, in place. |
 | **Jump to the part you need** | Every rulebook has Setup, Turn, End of game, Scoring. The app finds those headings and puts them on one row of chips. |
-| **Read it in the other language** | Tap any paragraph and the translation appears underneath it — the original never disappears. Free services, no key. |
+| **Read it in the other language** | Tap any paragraph — on the page or in the text view — and the translation appears below it. The original never disappears. |
+| **A text-only view** | The same page as plain, reflowed text, in reading order, for a small screen or a heavy page. |
 | **Hand it to BoardGameGeek** | When nothing in the rulebook covers the question, one button takes it to the people who argued about it for a decade. |
 | **Czech and English, switchable mid-game** | The interface language and the rulebook language are separate choices, both changeable at any moment. |
 
 All of it works **with no signal**, except translating a paragraph for the first
 time. The PDF itself is never sent anywhere.
+
+## Why the pages used to be unreadable, and what changed
+
+The first version had a hand-written PDF text extractor — a few hundred lines
+grown out of the galaxy's invoice reader. It got three things wrong, and all
+three were the same mistake: a rulebook is a *designed document*, not a stream
+of words.
+
+| What you saw | Why |
+|---|---|
+| A wall of text with no structure | The reader kept lines and font sizes and threw away everything else: columns, tables, lists, diagrams, the lot. |
+| Czech letters missing or wrong — `Vítìzové pou¹tì` | It knew WinAnsi and `/ToUnicode` and nothing else. A rulebook whose fonts use a custom encoding — which is most of them — came out mangled. |
+| Two columns read as one | Lines were built from baselines alone, so the left column's line was glued to the right column's. |
+
+The fix is **PDF.js**, Mozilla's reader, the one behind every browser's own PDF
+viewer. It does both jobs at once:
+
+- it **draws the page** on a canvas, so what is on screen is the actual rulebook;
+- it gives back **every run of text with its position**, so the search index,
+  the highlight and the translation all work over that same real page.
+
+Font encodings, CID fonts and ligatures are its day job, which is where the
+Czech letters come back. Reading order is not — that part is
+[`rules/pdftext.js`](rules/pdftext.js): find the gutters, build lines inside each
+column, read the columns left to right, and group lines into paragraphs by the
+page's own leading.
+
+> A rulebook from the previous version cannot be carried over: the only thing
+> stored then was the broken text, and there is no PDF beside it to redraw from.
+> The app says so once and offers to clear the old library.
 
 ## How the answering half will work
 
@@ -34,9 +67,9 @@ time. The PDF itself is never sent anywhere.
          rulebook PDF                    a question, in CS or EN
               │                                    │
    ┌──────────▼──────────┐              ┌──────────▼──────────┐
-   │ text, in the browser│              │ find the passages   │
-   │ (rules/pdf.js, or   │─── text ────▶│ that bear on it     │
-   │  OCR if it's a scan)│   indexed    │ (keyword search)    │
+   │ PDF.js: the page,   │              │ find the passages   │
+   │ and its text with   │─── text ────▶│ that bear on it     │
+   │ positions           │   indexed    │ (keyword search)    │
    └─────────────────────┘              └──────────┬──────────┘
                                                    │ question + passages
                                         ┌──────────▼──────────┐
@@ -86,7 +119,7 @@ and a game night costs essentially nothing.
 
 ## Where the PDFs live: iCloud, through Files
 
-Chosen because it needs no account, no API key and no sign-in on the phone.
+Chosen because it needs no account, no API key and no sign-in.
 **Add a rulebook** opens the iOS Files picker, which reaches iCloud Drive and
 everywhere else; several files can be picked at once.
 
@@ -94,9 +127,21 @@ The trade is that Apple publishes no API a web app may use, so the app cannot
 *list* an iCloud folder by itself — each rulebook is picked by hand the first
 time. After that it is in the app for good.
 
-The heavy part happens once: what is kept is the **text**, not the PDF. A
-rulebook is a few hundred kilobytes of text against several megabytes of PDF,
-and only the games actually played ever get loaded.
+### What a rulebook costs on the phone
+
+Drawing the real page means **keeping the PDF**, so a book now costs its PDF
+plus its text:
+
+| | A typical rulebook | A 24-page one, measured |
+|---|---|---|
+| the PDF | 2–8 MB | 49 kB (generated) |
+| text, index and headings | 50–300 kB | 37 kB |
+
+Safari gives a web app on the home screen roughly a gigabyte, so that is twenty
+to forty rulebooks — far more than any one game night, and only the games
+actually played ever get loaded. **Drop the PDF** on a book, or on all of them
+under Storage, gives the space back and keeps the text, the search, the section
+chips and the translation; only the drawn page goes.
 
 **The rulebooks are never published.** They are the publishers' copyrighted
 documents; private copies on a phone are ordinary, and a public web site is
@@ -118,10 +163,26 @@ A language model does this natively; nothing needs translating in advance.
 
 | File | |
 |---|---|
-| `rules/index.html` | the whole app — library, search, reader, translation, both languages |
-| `rules/pdf.js` | PDF → text **page by page**, no library, offline. Grown from the galaxy's invoice reader and given what a rulebook needs: a real page-tree walk, per-page fonts, and compressed object streams (`/ObjStm`), which is how every InDesign-made rulebook is built. |
-| `rules/pdf-worker.js` | parsing off the main thread, plus the word index, the language guess and the section headings |
-| `rules/sw.js` | offline shell; never caches a translation |
+| `rules/index.html` | the whole app — library, search, the drawn page and its overlay, the text view, translation, both languages |
+| `rules/pdftext.js` | PDF.js text items → **columns, lines in reading order, paragraphs**, plus the word index, the language guess and the section headings. No dependency on PDF.js itself, which is how it is tested in node |
+| `rules/vendor/` | PDF.js 3.11.174, the **legacy** build, vendored rather than fetched from a CDN — see below |
+| `rules/sw.js` | offline shell, PDF.js included; never caches a translation |
+
+### Why PDF.js 3.x legacy, and why vendored
+
+- **3.x, not 4.x.** The 4.x builds are written with class static blocks, which
+  Safari first understood in 16.4. An iPhone SE 1st generation tops out at iOS
+  15, where the file would not parse at all — not one broken feature, a blank
+  app. 3.11.174's legacy build has none of that syntax and carries its own
+  polyfills.
+- **Vendored, not a CDN.** The page on screen is drawn from the PDF, so the
+  library is not an optional extra: it has to be there at the table, with no
+  signal, and it must not be able to move or disappear under the app. It is
+  1.5 MB, cached with the shell on first load and never fetched again.
+- The standard fonts (`rules/vendor/standard_fonts/`, 800 kB) are the one thing
+  fetched on demand: PDF.js asks for one only when a rulebook leans on a font
+  it does not embed, and the service worker keeps whichever ones a real
+  rulebook needed.
 
 ## The other apps
 

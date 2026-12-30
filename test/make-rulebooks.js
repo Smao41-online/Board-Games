@@ -1,0 +1,218 @@
+/* Generate test rulebooks. Playwright renders HTML to A4 PDF, which is the
+   closest thing to a publisher's file we can make without one. */
+const { chromium } = require('playwright');
+const path = require('path');
+const OUT = process.argv[2] || path.join(__dirname, 'pdfs');
+const fs = require('fs');
+fs.mkdirSync(OUT, { recursive: true });
+
+const base = `
+@page { size: A4; margin: 18mm 16mm; }
+body { font: 10.5pt/1.45 Georgia, 'Times New Roman', serif; color:#111; margin:0 }
+h1 { font-size: 26pt; margin: 0 0 6pt; font-family: Helvetica, Arial, sans-serif }
+h2 { font-size: 15pt; margin: 14pt 0 5pt; font-family: Helvetica, Arial, sans-serif;
+     border-bottom: 1px solid #999; padding-bottom: 2pt }
+h3 { font-size: 11.5pt; margin: 10pt 0 3pt; font-family: Helvetica, Arial, sans-serif }
+p  { margin: 0 0 7pt; text-align: justify }
+ul { margin: 0 0 7pt 14pt; padding:0 }
+li { margin: 0 0 3pt }
+table { border-collapse: collapse; width: 100%; font-size: 9.5pt; margin: 6pt 0 10pt }
+th,td { border: 1px solid #888; padding: 3pt 5pt; text-align: left }
+th { background:#eee; font-family: Helvetica, Arial, sans-serif }
+.page-break { break-before: page }
+.two { column-count: 2; column-gap: 11mm; column-fill: auto }
+.full { column-span: all }
+`;
+
+const EN = `
+<h1>Caravans of the Salt Road</h1>
+<p>A trading game for two to four merchants, aged ten and up, lasting about
+sixty minutes. Each player leads a caravan across the desert, paying tolls at
+every oasis and selling salt in the cities of the coast.</p>
+
+<h2>Components</h2>
+<ul>
+  <li>1 game board showing the desert and five cities</li>
+  <li>60 salt cubes in white plastic</li>
+  <li>44 camel tokens, 11 in each player colour</li>
+  <li>30 toll coins in values of 1, 3 and 5</li>
+  <li>4 caravan boards and 4 wooden markers</li>
+</ul>
+
+<h2>Setup</h2>
+<p>Place the board in the middle of the table. Shuffle the oasis tiles face
+down and deal one to each space marked with a well. Each player takes a caravan
+board, eleven camels in their colour, and three toll coins of value one.</p>
+<p>The starting player is whoever last crossed a desert. Give them the compass
+marker. In a two player game, remove the cities of Zafir and Meknes from play
+and return their demand tiles to the box.</p>
+
+<h2>The Turn</h2>
+<p>On your turn you take exactly two actions, and you may take the same action
+twice. The available actions are move, load, sell and rest.</p>
+<h3>Move</h3>
+<p>Move your caravan up to as many spaces as you have camels remaining. Every
+time you enter an oasis you pay a toll of one coin to the bank, or two coins if
+another caravan is already there.</p>
+<h3>Load</h3>
+<p>If your caravan is standing in a salt pan, take salt cubes up to the carrying
+capacity of your caravan. A caravan carries one cube for every two camels,
+rounded down, and never more than six.</p>
+<h3>Sell</h3>
+<p>In a city, sell any number of salt cubes at the price shown on the city's
+demand tile. Each cube sold moves the demand marker one step down, so the
+fourth cube is worth considerably less than the first.</p>
+
+<h2>Scoring</h2>
+<p>The game ends at the end of the round in which the fifth demand tile is
+exhausted. Players then score victory points as follows.</p>
+<table>
+  <tr><th>Source</th><th>Points</th></tr>
+  <tr><td>Each coin in your treasury</td><td>1</td></tr>
+  <tr><td>Each salt cube still carried</td><td>0</td></tr>
+  <tr><td>Each city where you sold the most salt</td><td>5</td></tr>
+  <tr><td>Each camel lost to the desert</td><td>&minus;2</td></tr>
+</table>
+<p>The player with the most points is the winner. Ties are broken in favour of
+the player with the most camels remaining, and then in favour of the player
+closest to the city of Taghaza.</p>
+
+<h2>End of Game</h2>
+<p>If two or more caravans run out of camels in the same round, the game ends
+immediately and the player with the fewest coins is removed from the scoring
+entirely. This rule is often forgotten and it decides close games.</p>
+`;
+
+const CS = `
+<h1>Karavany solné stezky</h1>
+<p>Obchodní hra pro dva až čtyři kupce od deseti let, na zhruba šedesát minut.
+Každý hráč vede karavanu přes poušť, platí clo u každé oázy a prodává sůl
+v přístavních městech na pobřeží.</p>
+
+<h2>Komponenty</h2>
+<ul>
+  <li>1 herní plán s pouští a pěti městy</li>
+  <li>60 bílých kostek soli</li>
+  <li>44 velbloudů, po jedenácti v barvě každého hráče</li>
+  <li>30 mincí na clo v hodnotách 1, 3 a 5</li>
+  <li>4 desky karavan a 4 dřevěné ukazatele</li>
+</ul>
+
+<h2>Příprava</h2>
+<p>Položte herní plán doprostřed stolu. Zamíchejte destičky oáz lícem dolů
+a rozdejte po jedné na každé políčko se studnou. Každý hráč si vezme desku
+karavany, jedenáct velbloudů své barvy a tři mince v hodnotě jedna.</p>
+<p>Začínajícím hráčem je ten, kdo naposledy přešel poušť; dejte mu ukazatel
+kompasu. Ve hře dvou hráčů vraťte města Zafír a Meknés do krabice i s jejich
+destičkami poptávky — v takové hře se o jejich přízeň nehraje.</p>
+
+<h2>Průběh tahu</h2>
+<p>Ve svém tahu provedeš přesně dvě akce a smíš provést i dvakrát tutéž.
+Na výběr jsou pohyb, naložení, prodej a odpočinek.</p>
+<h3>Pohyb</h3>
+<p>Posuň svou karavanu o tolik políček, kolik ti zbývá velbloudů. Pokaždé, když
+vstoupíš do oázy, zaplatíš do banku clo jedné mince; pokud tam už stojí jiná
+karavana, zaplatíš mince dvě.</p>
+<h3>Naložení</h3>
+<p>Stojí-li tvá karavana na solné pánvi, naber kostky soli až do nosnosti své
+karavany. Karavana unese jednu kostku za každé dva velbloudy, zaokrouhleno
+dolů, nikdy však více než šest kostek.</p>
+<h3>Prodej</h3>
+<p>Ve městě prodej libovolný počet kostek soli za cenu uvedenou na destičce
+poptávky daného města. Každá prodaná kostka posune ukazatel poptávky o jeden
+stupeň dolů, takže čtvrtá kostka vynese podstatně méně než první.</p>
+
+<h2>Bodování</h2>
+<p>Hra končí na konci kola, ve kterém se vyčerpá pátá destička poptávky. Hráči
+poté získají vítězné body takto.</p>
+<table>
+  <tr><th>Zdroj</th><th>Body</th></tr>
+  <tr><td>Za každou minci v pokladnici</td><td>1</td></tr>
+  <tr><td>Za každou nesenou kostku soli</td><td>0</td></tr>
+  <tr><td>Za každé město, kde jsi prodal nejvíc soli</td><td>5</td></tr>
+  <tr><td>Za každého velblouda ztraceného v poušti</td><td>&minus;2</td></tr>
+</table>
+<p>Vítězem je hráč s nejvíce body. Při shodě vítězí hráč s více zbývajícími
+velbloudy a poté ten, kdo stojí blíž městu Taghaza.</p>
+
+<h2>Konec hry</h2>
+<p>Pokud ve stejném kole dojdou velbloudi dvěma nebo více karavanám, hra končí
+okamžitě a hráč s nejméně mincemi se vůbec neúčastní závěrečného bodování.
+Na tohle pravidlo se často zapomíná a rozhoduje těsné partie.</p>
+<h2>Příklad sporné situace</h2>
+<p>Řekněme, že tvá karavana má šest velbloudů a stojí v oáze Síwa. Chceš se
+přesunout o čtyři políčka na solnou pánev a hned naložit. To jsou dvě akce:
+pohyb a naložení. Nosnost je tři kostky (šest velbloudů děleno dvěma), takže
+víc než tři kostky naložit nesmíš, i když je na pánvi soli dost.</p>
+`;
+
+/* Two columns, which is how a real rulebook is set and the case that breaks
+   reading order: joined by baseline the two columns interleave into nonsense. */
+const TWO = `
+<h1 class="full">Qadesh — Chariots of the Orontes</h1>
+<div class="two">
+<h2>Overview</h2>
+<p>Two armies meet at the ford of the Orontes. One player commands the Egyptian
+chariotry, the other the Hittite coalition. The game lasts eight rounds, or
+until one camp is broken.</p>
+<h2>Setup</h2>
+<p>Lay out the map with the river running north to south. The Egyptian player
+places the divisions of Amun and Re on the western bank, then the Hittite player
+places every chariot unit on the eastern bank within three hexes of the city.</p>
+<p>Shuffle the order deck and deal three cards to each commander. Put the morale
+markers on the eight of their tracks.</p>
+<h2>Sequence of Play</h2>
+<p>Each round has four phases, resolved in order: orders, movement, combat and
+morale. A phase is finished by both players before the next begins, and a card
+played out of phase is simply returned to its owner's hand.</p>
+<h3>Orders</h3>
+<p>Both commanders choose one card in secret and reveal together. The higher
+number moves first, and the lower number draws a replacement card.</p>
+<h3>Movement</h3>
+<p>Chariots move up to four hexes on open ground, two in scrub, and may not
+enter the marsh at all. Infantry moves two hexes anywhere and may cross the ford
+at a cost of its whole movement.</p>
+<h3>Combat</h3>
+<p>Combat is resolved hex by hex, attacker's choice of order. Compare the
+attacker's strength with the defender's and consult the table on the back of
+this sheet; the river counts as one step in the defender's favour.</p>
+<h2>Scoring and Victory</h2>
+<p>A camp is broken when its morale track reaches zero. If neither camp breaks
+by the end of the eighth round, count the hexes of the eastern bank each army
+holds; the larger count wins, and a tie is a historical draw.</p>
+<h2>End of Game</h2>
+<p>The game ends the moment a morale track reaches zero, in the middle of a
+phase if need be. Do not finish the round: the broken army is simply gone, and
+any attack in progress is called off with no result.</p>
+</div>
+`;
+
+/* A long one, to see what a real rulebook costs: how long the import takes,
+   how big the stored record is, and how fast a page turns. */
+function BIG() {
+  let out = '<h1>Velká pravidla</h1>';
+  for (let i = 1; i <= 24; i++) {
+    out += '<h2' + (i > 1 ? ' class="page-break"' : '') + '>Kapitola ' + i
+      + ' — přízně a poušť</h2>';
+    for (let j = 0; j < 4; j++)
+      out += '<p>Každý hráč vede karavanu přes poušť a platí clo u oázy. Vítězem je ten, '
+        + 'kdo má nejvíc bodů na konci hry. Odstavec ' + i + '.' + j + ' se opakuje, aby bylo '
+        + 'co indexovat, a obsahuje slova s háčky: přísun, žetony, políčka, zaokrouhleno, '
+        + 'velbloudů, vyhodnocení.</p>';
+  }
+  return out;
+}
+
+(async () => {
+  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const pg = await b.newPage();
+  const files = [['caravans_rules_en.pdf', EN], ['karavany_pravidla_cz.pdf', CS],
+    ['qadesh_two_column_en.pdf', TWO], ['velka_pravidla_cz.pdf', BIG()]];
+  for (const [name, body] of files) {
+    await pg.setContent(`<!doctype html><meta charset="utf-8"><style>${base}</style><body>${body}</body>`);
+    await pg.emulateMedia({ media: 'print' });
+    await pg.pdf({ path: path.join(OUT, name), format: 'A4', printBackground: true });
+    console.log('wrote', name);
+  }
+  await b.close();
+})();

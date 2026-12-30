@@ -1,0 +1,157 @@
+/* Rules coach — the awkward cases, on an iPhone SE. */
+const { chromium, devices } = require('playwright');
+const path = require('path');
+const PDFS = process.env.RC_PDFS || path.join(__dirname, 'pdfs');
+const SHOT = process.env.RC_SHOTS || path.join(__dirname, 'shots');
+const URL = (process.env.RC_URL || 'http://localhost:8755') + '/rules/index.html';
+require('fs').mkdirSync(SHOT, { recursive: true });
+let fails = 0;
+const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
+
+(async () => {
+  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+
+  /* ---------- A. a scan: pages draw, nothing is searchable, and it says so ---------- */
+  {
+    console.log('\n# a scanned rulebook (no text layer)');
+    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const pg = await ctx.newPage();
+    const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    await pg.setInputFiles('#pick', path.join(PDFS, 'scan_no_text.pdf'));
+    await pg.waitForSelector('#importMsg .warn', { timeout: 60000 });
+    const msg = await pg.locator('#importMsg').innerText();
+    console.log('   ' + msg.replace(/\n/g, ' | '));
+    ok(/sken|scan/i.test(msg), 'it says the PDF is a scan');
+    ok(!/🇬🇧|🇨🇿/.test(msg), 'and claims no language, having no text to judge by');
+    await pg.locator('#libList .book .head').click();
+    await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
+    const drawn = await pg.evaluate(() => {
+      const c = document.getElementById('cv');
+      const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let dark = 0;
+      for (let i = 0; i < g.length; i += 4 * 101) if (g[i] < 150) dark++;
+      return { w: c.width, dark: dark };
+    });
+    ok(drawn.w > 200 && drawn.dark > 10, 'the scanned page is still drawn (' + drawn.dark + ' dark samples)');
+    ok((await pg.locator('#ovl .pbox').count()) === 0, 'nothing to tap, because there is no text');
+    ok(errs.length === 0, 'no page errors (' + errs.join('; ') + ')');
+    await pg.screenshot({ path: path.join(SHOT, '5-scan.png'), fullPage: true });
+    await ctx.close();
+  }
+
+  /* ---------- B. a file that is not a PDF ---------- */
+  {
+    console.log('\n# a file that is not a PDF');
+    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const pg = await ctx.newPage();
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    await pg.setInputFiles('#pick', path.join(PDFS, 'not_a_pdf.pdf'));
+    await pg.waitForSelector('#importMsg .warn.bad', { timeout: 30000 });
+    const msg = await pg.locator('#importMsg').innerText();
+    console.log('   ' + msg.replace(/\n/g, ' | '));
+    ok(/není PDF|not a PDF/i.test(msg), 'it says so plainly');
+    ok((await pg.locator('#libList .book').count()) === 0, 'nothing lands on the shelf');
+    await ctx.close();
+  }
+
+  /* ---------- C. the library itself cannot be fetched ---------- */
+  {
+    console.log('\n# PDF.js cannot be loaded at all');
+    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    await ctx.route(/vendor\/pdf\.min\.js/, r => r.abort());
+    const pg = await ctx.newPage();
+    await pg.goto(URL, { waitUntil: 'load' });
+    await pg.waitForSelector('#libEmpty', { timeout: 15000 });
+    await pg.setInputFiles('#pick', path.join(PDFS, 'caravans_rules_en.pdf'));
+    await pg.waitForSelector('#importMsg .warn.bad', { timeout: 30000 });
+    const msg = await pg.locator('#importMsg').innerText();
+    console.log('   ' + msg.replace(/\n/g, ' | '));
+    ok(/knihovnu|library/i.test(msg), 'the app explains instead of hanging');
+    await ctx.close();
+  }
+
+  /* ---------- D. a 24-page rulebook: how long and how big ---------- */
+  {
+    console.log('\n# a 24-page rulebook');
+    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const pg = await ctx.newPage();
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    const t0 = Date.now();
+    await pg.setInputFiles('#pick', path.join(PDFS, 'velka_pravidla_cz.pdf'));
+    await pg.waitForSelector('#importMsg .warn', { timeout: 120000 });
+    const took = Date.now() - t0;
+    console.log('   imported in ' + (took / 1000).toFixed(1) + ' s — ' +
+      (await pg.locator('#importMsg').innerText()).replace(/\n/g, ' '));
+    ok(took < 60000, 'import finishes in a sane time');
+    const rec = await pg.evaluate(async () => {
+      const d = await new Promise(r => { const q = indexedDB.open('rc.books.v2', 1); q.onsuccess = () => r(q.result); });
+      const all = await new Promise(r => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); });
+      const b = all[0];
+      return {
+        pages: b.pages.length, words: b.words,
+        textBytes: JSON.stringify({ p: b.pages, i: b.index, h: b.headings }).length,
+        pdfBytes: b.pdf.size,
+        idx: Object.keys(b.index).length,
+        sample: b.pages[3].lines.map(l => l.t).join(' ').slice(0, 90),
+        all: b.pages.map(p => p.lines.map(l => l.t).join(' ')).join(' ')
+      };
+    });
+    console.log('   ' + rec.pages + ' pages, ' + rec.words + ' words, ' + rec.idx + ' index terms');
+    console.log('   stored: ' + (rec.textBytes / 1024).toFixed(0) + ' kB of text + ' +
+      (rec.pdfBytes / 1024).toFixed(0) + ' kB of PDF');
+    console.log('   p4: ' + rec.sample);
+    ok(rec.pages === 24, 'all 24 pages');
+    ok(['přísun','žetony','políčka','zaokrouhleno','velbloudů','vyhodnocení','přízně','poušť']
+      .every(w => rec.all.indexOf(w) >= 0), 'diacritics all the way through, on every page');
+    /* page through a few, timing each draw */
+    await pg.locator('#libList .book .head').click();
+    await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 30000 });
+    let worst = 0;
+    for (let i = 0; i < 5; i++) {
+      const t1 = Date.now();
+      await pg.click('#pNext');
+      await pg.waitForFunction(n => document.querySelector('#pager .mid').innerText.indexOf(' ' + n + ' ') >= 0,
+        i + 2, { timeout: 20000 });
+      await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 30000 });
+      worst = Math.max(worst, Date.now() - t1);
+    }
+    console.log('   slowest page turn: ' + worst + ' ms');
+    ok(worst < 6000, 'turning a page stays quick');
+    /* only one canvas is ever held */
+    const canv = await pg.evaluate(() => document.querySelectorAll('canvas').length);
+    ok(canv === 1, 'one canvas, not one per page');
+    await ctx.close();
+  }
+
+  /* ---------- E. the old library from the previous version ---------- */
+  {
+    console.log('\n# a library left over from the old reader');
+    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const pg = await ctx.newPage();
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    await pg.evaluate(() => new Promise(done => {
+      const r = indexedDB.open('rc.books.v1', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'id' });
+      r.onsuccess = () => {
+        const s = r.result.transaction('books', 'readwrite').objectStore('books');
+        s.put({ id: 'old1', title: 'Pou¹tì', lang: 'cs', words: 10, pages: [{ n: 1, lines: [] }] });
+        s.put({ id: 'old2', title: 'Qadesh', lang: 'en', words: 10, pages: [{ n: 1, lines: [] }] });
+        s.transaction.oncomplete = () => { r.result.close(); done(); };
+      };
+    }));
+    await pg.reload({ waitUntil: 'networkidle' });
+    await pg.waitForSelector('#oldLib .warn', { timeout: 15000 });
+    const note = await pg.locator('#oldLib').innerText();
+    console.log('   ' + note.replace(/\n/g, ' ').slice(0, 150));
+    ok(/2 knihy/.test(note), 'it counts them, in Czech plural');
+    await pg.click('#killOld');
+    await pg.waitForFunction(() => !document.querySelector('#oldLib .warn'), null, { timeout: 10000 });
+    ok(true, 'and clears them on request');
+    await ctx.close();
+  }
+
+  await b.close();
+  console.log(fails ? '\n' + fails + ' FAILED' : '\nall good');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error('THREW', e); process.exit(1); });

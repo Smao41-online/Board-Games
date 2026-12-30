@@ -1,0 +1,239 @@
+/* Rules coach — end to end on an iPhone SE. */
+const { chromium, devices } = require('playwright');
+const path = require('path');
+const PDFS = process.env.RC_PDFS || path.join(__dirname, 'pdfs');
+const SHOT = process.env.RC_SHOTS || path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT, { recursive: true });
+const URL = (process.env.RC_URL || 'http://localhost:8755') + '/rules/index.html';
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
+
+(async () => {
+  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+  const pg = await ctx.newPage();
+  const errs = [];
+  pg.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  pg.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+
+  await pg.goto(URL, { waitUntil: 'networkidle' });
+  console.log('\n# library loads');
+  ok(await pg.locator('#libEmpty').isVisible(), 'empty library shown');
+
+  /* ---------- 1. the Czech rulebook whose letters the old reader lost ---------- */
+  console.log('\n# import: Czech with a custom glyph encoding, no /ToUnicode');
+  await pg.setInputFiles('#pick', path.join(PDFS, 'vitezove_pousti_cz.pdf'));
+  await pg.waitForSelector('#importMsg .warn', { timeout: 60000 });
+  console.log('   ' + (await pg.locator('#importMsg').innerText()).replace(/\n/g, ' | '));
+  ok((await pg.locator('#libList .book .t').first().innerText()).length > 0, 'book on the shelf');
+  const meta = await pg.locator('#libList .book .m').first().innerText();
+  console.log('   ' + meta.replace(/\n/g, ' '));
+  ok(/🇨🇿/.test(meta), 'detected as Czech');
+  ok(/kB|MB/.test(meta), 'the PDF is kept beside the text');
+
+  /* the diacritics, end to end: stored text must hold the real letters */
+  const stored = await pg.evaluate(async () => {
+    const d = await new Promise(r => { const q = indexedDB.open('rc.books.v2', 1); q.onsuccess = () => r(q.result); });
+    const all = await new Promise(r => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); });
+    return all[0].pages.map(p => p.lines.map(l => l.t).join('\n')).join('\n');
+  });
+  for (const w of ['Vítězové pouště', 'Příprava hry', 'žetony', 'políčka', 'Každý hráč',
+    'obdrží', 'přízně', 'Nejmladší', 'Průběh tahu', 'provedeš', 'vítězí', 'velbloudů', 'šest']) {
+    ok(stored.indexOf(w) >= 0, 'diacritics survive: ' + w);
+  }
+  ok(stored.indexOf('¹') < 0 && stored.indexOf('ì') < 0 && stored.indexOf('ø') < 0,
+    'no mojibake left over (¹ ì ø)');
+
+  /* ---------- 2. the two-column rulebook: reading order ---------- */
+  console.log('\n# import: two columns');
+  await pg.setInputFiles('#pick', path.join(PDFS, 'qadesh_two_column_en.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#libList .book').length === 2, null, { timeout: 60000 });
+  const two = await pg.evaluate(async () => {
+    const d = await new Promise(r => { const q = indexedDB.open('rc.books.v2', 1); q.onsuccess = () => r(q.result); });
+    const all = await new Promise(r => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); });
+    const b = all.find(x => /adesh/i.test(x.title));
+    return { cols: b.pages[0].cols, text: b.pages[0].lines.map(l => l.t).join(' ') };
+  });
+  ok(two.cols === 2, 'two columns found (cols=' + two.cols + ')');
+  const iOverview = two.text.indexOf('Two armies meet');
+  const iCombat = two.text.indexOf('Combat is resolved hex by hex');
+  const iVictory = two.text.indexOf('A camp is broken');
+  ok(iOverview >= 0 && iCombat > iOverview && iVictory > iCombat,
+    'left column is read before the right one');
+  ok(two.text.indexOf('Two armies meet at the ford of the Orontes. One player commands') >= 0,
+    'a line is not glued to the other column');
+
+  /* ---------- 3. object-stream variant, which is what InDesign emits ---------- */
+  console.log('\n# import: compressed object streams');
+  await pg.setInputFiles('#pick', path.join(PDFS, 'karavany_objstm_cz.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#libList .book').length === 3, null, { timeout: 60000 });
+  const objn = await pg.evaluate(async () => {
+    const d = await new Promise(r => { const q = indexedDB.open('rc.books.v2', 1); q.onsuccess = () => r(q.result); });
+    const all = await new Promise(r => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); });
+    const b = all.find(x => /Karavany|objstm/i.test(x.title));
+    return { pages: b.pages.length, words: b.words, has: b.pages.map(p => p.lines.map(l => l.t).join(' ')).join(' ') };
+  });
+  ok(objn.pages === 2 && objn.words > 300, 'object-stream PDF read (' + objn.pages + ' pages, ' + objn.words + ' words)');
+  ok(objn.has.indexOf('Zamíchejte destičky oáz') >= 0, 'its Czech text is intact');
+
+  /* ---------- 4. search across every rulebook, then the hit on the page ---------- */
+  console.log('\n# search');
+  await pg.click('nav button[data-v="vFind"]');
+  await pg.fill('#q', 'velbloud');
+  await pg.waitForSelector('#hits .hit', { timeout: 15000 });
+  const nHits = await pg.locator('#hits .hit').count();
+  ok(nHits >= 2, 'hits in more than one book (' + nHits + ')');
+  ok((await pg.locator('#hits .hit mark').count()) > 0, 'the word is marked in the snippet');
+
+  console.log('\n# search without diacritics finds the word with them');
+  await pg.fill('#q', 'pousti');
+  await pg.waitForTimeout(600);
+  ok((await pg.locator('#hits .hit').count()) > 0, '"pousti" finds "poušti"');
+
+  /* open the first hit — the rendered page with the highlight on it */
+  await pg.fill('#q', 'velbloud');
+  await pg.waitForSelector('#hits .hit');
+  await pg.locator('#hits .hit').first().click();
+  await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .hbox').length > 0, null, { timeout: 30000 });
+  const marks = await pg.locator('#ovl .hbox').count();
+  ok(marks > 0, 'the hit is highlighted on the rendered page (' + marks + ' boxes)');
+  const drawn = await pg.evaluate(() => {
+    const c = document.getElementById('cv');
+    const g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let ink = 0;
+    for (let i = 0; i < g.length; i += 4 * 97) if (g[i] < 200) ink++;
+    return { w: c.width, h: c.height, ink: ink };
+  });
+  ok(drawn.w > 300 && drawn.ink > 20, 'the page is actually drawn (' + drawn.w + 'x' + drawn.h + ', ink ' + drawn.ink + ')');
+  await pg.screenshot({ path: path.join(SHOT, '1-page-with-hit.png'), fullPage: true });
+
+  /* ---------- 5. section chips ---------- */
+  console.log('\n# section chips');
+  const chips = await pg.locator('#jump .badge').allInnerTexts();
+  console.log('   ' + chips.join(' / '));
+  ok(chips.length >= 2, 'chips for the spine of the rulebook');
+
+  /* ---------- 6. tap a paragraph, translation panel ---------- */
+  console.log('\n# tap a paragraph on the rendered page');
+  await ctx.route(/mymemory|lingva|translate\.googleapis|allorigins|codetabs/, r =>
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ responseData: { translatedText: 'TRANSLATED BY THE TEST' } }) }));
+  const boxes = await pg.locator('#ovl .pbox').count();
+  ok(boxes > 2, 'a tappable box per paragraph (' + boxes + ')');
+  /* the biggest box on the page is a body paragraph, not a heading */
+  const bodyIdx = await pg.evaluate(() => {
+    let best = 0, area = -1;
+    document.querySelectorAll('#ovl .pbox').forEach(n => {
+      const a = n.offsetWidth * n.offsetHeight;
+      if (a > area) { area = a; best = +n.dataset.p; }
+    });
+    return best;
+  });
+  await pg.locator('#ovl .pbox[data-p="' + bodyIdx + '"]').click({ force: true });
+  await pg.waitForSelector('#trBox .tr', { timeout: 15000 });
+  await pg.waitForFunction(() => /TRANSLATED BY THE TEST/.test(document.getElementById('trBox').innerText), null, { timeout: 20000 });
+  ok(/TRANSLATED BY THE TEST/.test(await pg.locator('#trBox').innerText()), 'translation shown under the page');
+  ok((await pg.locator('#ovl .pbox.on').count()) === 1, 'the paragraph is marked on the page');
+  const src = await pg.locator('#trBox .src').innerText();
+  ok(src.length > 60, 'the original stays on screen: ' + JSON.stringify(src.slice(0, 50)));
+  await pg.screenshot({ path: path.join(SHOT, '2-translation.png'), fullPage: true });
+
+  /* ---------- 7. zoom ---------- */
+  console.log('\n# zoom');
+  const w0 = await pg.evaluate(() => document.getElementById('cv').clientWidth);
+  await pg.click('#zIn');
+  await pg.waitForFunction(w => document.getElementById('cv').clientWidth > w + 20, w0, { timeout: 20000 });
+  const w1 = await pg.evaluate(() => document.getElementById('cv').clientWidth);
+  ok(w1 > w0, 'zoom in widens the page (' + w0 + ' → ' + w1 + ')');
+  await pg.click('#zFit');
+  await pg.waitForFunction(w => Math.abs(document.getElementById('cv').clientWidth - w) < 3, w0, { timeout: 20000 });
+  ok(true, 'fit width comes back');
+
+  /* ---------- 8. text view ---------- */
+  console.log('\n# text view');
+  await pg.click('#mText');
+  await pg.waitForSelector('#pageBox p, #pageBox .h', { timeout: 10000 });
+  ok(await pg.locator('#stage').isHidden(), 'the canvas is put away');
+  const ptext = await pg.locator('#pageBox').innerText();
+  ok(ptext.indexOf('velbloud') >= 0, 'the text of the same page is there');
+  ok((await pg.locator('#pageBox mark').count()) > 0, 'the hit is marked in the text too');
+  await pg.screenshot({ path: path.join(SHOT, '3-text-view.png'), fullPage: true });
+  await pg.locator('#pageBox p').first().click();
+  await pg.waitForSelector('#trBox .tr', { timeout: 15000 });
+  ok(true, 'a paragraph can be tapped in the text view as well');
+  await pg.click('#mPage');
+  await pg.waitForSelector('#stage:not(.hide)');
+
+  /* ---------- 9. paging ---------- */
+  console.log('\n# paging');
+  await pg.click('nav button[data-v="vLib"]');
+  await pg.locator('#libList .book .head').filter({ hasText: 'Karavany' }).click();
+  await pg.waitForSelector('#stage:not(.hide)');
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 30000 });
+  const before = await pg.locator('#pager .mid').innerText();
+  await pg.click('#pNext');
+  await pg.waitForFunction(t => document.querySelector('#pager .mid').innerText !== t, before, { timeout: 20000 });
+  ok((await pg.locator('#pager .mid').innerText()) !== before,
+    'next page: ' + before + ' → ' + (await pg.locator('#pager .mid').innerText()));
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 30000 });
+  ok((await pg.locator('#ovl .pbox').count()) > 0, 'the second page draws too');
+
+  /* ---------- 10. drop the PDF, keep the text ---------- */
+  console.log('\n# drop a PDF, keep its text');
+  pg.on('dialog', d => d.accept());
+  await pg.click('nav button[data-v="vLib"]');
+  await pg.locator('#libList .book').first().locator('.more').click();
+  await pg.locator('#libList [data-drop]').first().click();
+  await pg.waitForFunction(() => document.querySelectorAll('#libList .book .ico').length &&
+    [...document.querySelectorAll('#libList .book .ico')].some(n => n.textContent.trim() === '📝'),
+    null, { timeout: 15000 });
+  ok(true, 'the book is now text only');
+  await pg.locator('#libList .book').first().locator('.head').click();
+  await pg.waitForSelector('#pageBox p, #pageBox .h', { timeout: 15000 });
+  ok(await pg.locator('#stage').isHidden(), 'it opens in the text view');
+  ok(/PDF/.test(await pg.locator('#readMsg').innerText()), 'and says why');
+  await pg.click('nav button[data-v="vFind"]');
+  await pg.fill('#q', 'velbloud');
+  await pg.waitForTimeout(700);
+  ok((await pg.locator('#hits .hit').count()) > 0, 'searching it still works');
+
+  /* ---------- 11. both languages ---------- */
+  console.log('\n# interface language');
+  await pg.click('#lEn');
+  await pg.click('nav button[data-v="vSet"]');
+  ok(/storage/i.test(await pg.locator('#vSet').innerText()), 'English interface');
+  const st = await pg.locator('#storeInfo').innerText();
+  console.log('   ' + st);
+  ok(/kB|MB/.test(st), 'storage reports text and PDFs');
+  await pg.click('#lCs');
+  ok(/úložiště/i.test(await pg.locator('#vSet').innerText()), 'back to Czech');
+  const cz = await pg.locator('#libList, #vSet').first().innerText();
+  await pg.click('nav button[data-v="vLib"]');
+  const plur = await pg.locator('#libList .book .m').allInnerTexts();
+  console.log('   ' + plur.join(' / ').replace(/\n/g, ' '));
+  ok(plur.some(s => / stran| strany| strana/.test(s)), 'Czech plurals on the shelf');
+
+  /* ---------- 12. offline, second visit ---------- */
+  console.log('\n# offline after the first visit');
+  await pg.waitForTimeout(1500);
+  await ctx.setOffline(true);
+  await pg.reload({ waitUntil: 'load' });
+  await pg.waitForSelector('#libList .book', { timeout: 20000 });
+  ok((await pg.locator('#libList .book').count()) === 3, 'the shelf is there with no signal');
+  await pg.locator('#libList .book .head').filter({ hasText: 'Qadesh' }).click();
+  await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 40000 });
+  ok(true, 'and a page still draws with no signal');
+  await pg.screenshot({ path: path.join(SHOT, '4-offline.png'), fullPage: true });
+  await ctx.setOffline(false);
+
+  console.log('\n# page errors');
+  const real = errs.filter(e => !/favicon|manifest|standard_fonts|Failed to load resource/i.test(e));
+  for (const e of real) console.log('   ' + e);
+  ok(real.length === 0, 'no page errors');
+
+  await b.close();
+  console.log(fails ? '\n' + fails + ' FAILED' : '\nall good');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error('THREW', e); process.exit(1); });
