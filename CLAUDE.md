@@ -108,6 +108,18 @@ enrichment ~5–10 min.
    pointing at its base game's record: `Ticket to Ride: Europe` → `Ticket to
    Ride`). When auditing, remember a game's **Czech field matching the base
    name** can disguise a mislink as correct (`Pax Pamir 2nd edition`).
+10. **A PDF stream's `/Length` is authoritative — never trim its trailing
+   bytes.** `pdfObjects()` used to strip trailing EOL bytes before the
+   `endstream` keyword, on the assumption they were padding. Compressed data
+   legitimately ends in `0x0A`: when it does, the trim truncates the deflate
+   stream, `DecompressionStream` throws, and the invoice reader returns an
+   **empty string with no error** — the user sees "no games found" on a
+   perfectly good invoice. Verified: a 172-byte content stream ending `06 0a`
+   recovers 2329 bytes of text intact, and fails with "incomplete or truncated
+   stream" if one byte is trimmed. Only fall back to hunting `endstream` when
+   the length is indirect (`/Length 42 0 R`) or out of range, and then strip at
+   most ONE EOL. The same bug, same cause, was found in the Rules coach's
+   reader, which grew from this one.
 9. localStorage keys: `user.games.v1` (added), `user.removed.v1` (removed, by
    stable index), `user.overrides.v1` (edits/syncs), `bgg.ids.v2`/`bgg.things.v2`
    (cache), `zh.extra.v1`.
