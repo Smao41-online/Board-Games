@@ -5,10 +5,20 @@
    is in IndexedDB and never goes near the network, so once a rulebook is read
    the app is fully usable with no signal.
 
+   PDF.js is part of the shell, not a CDN fetch: the page on screen is drawn
+   from the PDF, so the library has to be there whether or not the phone has
+   signal, and a vendored copy cannot be moved or withdrawn under the app. It
+   is 1.5 MB, which is why it is cached on install and never fetched again.
+
+   The standard fonts are the exception: PDF.js asks for one only when a
+   rulebook leans on a font it does not embed, so they are not in the install
+   list — the fetch handler below keeps whichever ones a real rulebook needed.
+
    Translation is deliberately never cached: the text is the user's and a stale
    answer is worse than none. The app keeps its own copies in localStorage. */
-const SHELL = 'rc-shell-v1';
-const FILES = ['./', './index.html', './pdf.js', './pdf-worker.js',
+const SHELL = 'rc-shell-v2';
+const FILES = ['./', './index.html', './pdftext.js',
+  './vendor/pdf.min.js', './vendor/pdf.worker.min.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
