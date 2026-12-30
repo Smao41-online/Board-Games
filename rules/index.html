@@ -1173,8 +1173,20 @@ addEventListener('resize',()=>{
   paintLang();
   lib().catch(()=>{});           /* warm it up; it is local and cached */
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-  if('serviceWorker'in navigator)
+  if('serviceWorker'in navigator){
+    /* The shell is served from the cache first, so the launch after an update
+       would otherwise run the old app against the new cache — which is fine
+       for a changed string and not fine for a release that renames the files
+       it loads. Reload once when a new worker takes over, but only if one was
+       already in charge: on a first ever visit there is nothing to replace. */
+    const had=!!navigator.serviceWorker.controller;
+    let again=false;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      if(!had||again)return;
+      again=true; location.reload();
+    });
     navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
 })();
 </script>
 </body>
