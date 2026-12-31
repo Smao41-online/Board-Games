@@ -37,6 +37,7 @@ h2.sec{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
   padding:13px;margin-bottom:10px}
 .note{font-size:13.5px;color:var(--dim);line-height:1.55}
+.note .dim{opacity:.72}
 .note b{color:var(--ink);font-weight:600}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;
   min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);
@@ -63,6 +64,7 @@ input::placeholder{color:#5c6672}
 .book .ico{font-size:25px;line-height:1;flex:none;margin-top:1px}
 .book .t{display:block;font-weight:600;font-size:15.5px;margin-bottom:3px;word-break:break-word}
 .book .m{display:block;font-size:12.5px;color:var(--dim)}
+.book .m.warnline{margin-top:3px;color:var(--accent)}
 .book .more{flex:none;background:none;border:none;color:var(--dim);font:600 20px inherit;
   min-width:34px;min-height:34px;line-height:1}
 .hit{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);
@@ -283,6 +285,23 @@ const T={
   noRoom:'Na PDF nezbylo v telefonu místo — text se uložil, stránka se '+
     'nevykreslí. Zahoď jiná PDF v Úložišti a zkus to znovu.',
   nBooks:n=>n+(n===1?' kniha':(n>=2&&n<=4?' knihy':' knih')),
+  /* the import check. It reports what the reader made of the book; it never
+     refuses one, because a page of a map really does read as four columns. */
+  chkTitle:'Kontrola sazby',
+  chkClean:'Nic k vytknutí — stránky se přečetly, jak jsou vysázené.',
+  chkTrim:'Oříznutá sazba rozpoznána, překryv sedí na písmo.',
+  chkCols:n=>'Sloupcová sazba: '+T.cs.nPages(n)+'.',
+  chkHealed:n=>'Dělená slova spojena: '+n+'.',
+  chkPages:l=>(l.length===1?'strana ':'strany ')+l.join(', '),
+  chkNoText:l=>'Bez textové vrstvy ('+T.cs.chkPages(l)+') — tam se hledat nedá.',
+  chkPerLine:l=>'Odstavce se nepodařilo složit ('+T.cs.chkPages(l)+') — '+
+    'ťuknutí tam vybere řádek, ne odstavec. Použij <b>Vybrat</b>.',
+  chkManyCols:l=>'Čte se jako čtyři a více sloupců ('+T.cs.chkPages(l)+') — '+
+    'u mapy nebo tabulky je to v pořádku, u souvislého textu ne.',
+  chkWhy:'Opravy běží při každém načtení; samotné PDF se nikdy nemění.',
+  chkShortNoText:'bez textové vrstvy',
+  chkShortPerLine:'odstavce nesložené',
+  chkShortCols:'čte se jako mapa',
   stored:(n,txt,pdf)=>'Uloženo: <b>'+T.cs.nBooks(n)+'</b> pravidel — zhruba <b>'+
     txt+'</b> textu a <b>'+pdf+'</b> samotných PDF.',
   storeNote:'Stránka se kreslí ze samotného PDF, takže se PDF ukládá vedle '+
@@ -352,6 +371,21 @@ const T={
   noRoom:'No room left for the PDF — the text was saved, the page cannot be '+
     'drawn. Drop another PDF under Storage and try again.',
   nBooks:n=>n+(n===1?' rulebook':' rulebooks'),
+  chkTitle:'Typesetting check',
+  chkClean:'Nothing to flag — the pages read the way they are set.',
+  chkTrim:'Trimmed page recognised; the overlay sits on the type.',
+  chkCols:n=>'Set in columns: '+T.en.nPages(n)+'.',
+  chkHealed:n=>'Broken words put back together: '+n+'.',
+  chkPages:l=>(l.length===1?'page ':'pages ')+l.join(', '),
+  chkNoText:l=>'No text layer ('+T.en.chkPages(l)+') — nothing to search there.',
+  chkPerLine:l=>'Paragraphs would not come together ('+T.en.chkPages(l)+') — '+
+    'a tap there picks a line, not a paragraph. Use <b>Select</b>.',
+  chkManyCols:l=>'Reads as four or more columns ('+T.en.chkPages(l)+') — '+
+    'fine for a map or a table, wrong for running text.',
+  chkWhy:'The corrections run on every import; the PDF itself is never changed.',
+  chkShortNoText:'no text layer',
+  chkShortPerLine:'paragraphs not joined',
+  chkShortCols:'reads as a map',
   stored:(n,txt,pdf)=>'Stored: <b>'+T.en.nBooks(n)+'</b> — about <b>'+txt+
     '</b> of text and <b>'+pdf+'</b> of PDFs.',
   storeNote:'The page is drawn from the PDF itself, so the PDF is kept beside '+
@@ -518,7 +552,7 @@ let shelf=[];          /* {id,title,lang,pages,words,bgg,pdfBytes} — no text, 
 async function loadShelf(){
   const all=await idbAll();
   shelf=all.map(b=>({id:b.id,title:b.title,lang:b.lang,pages:b.pages.length,
-                     words:b.words,bgg:b.bgg||'',
+                     words:b.words,bgg:b.bgg||'',check:b.check||null,
                      pdfBytes:b.pdf?(b.pdf.size||0):0}))
            .sort((a,b)=>a.title.localeCompare(b.title,'cs'));
 }
@@ -538,6 +572,7 @@ function buildLib(){
             <span class="m">${t('nPages')(b.pages)} · ${t('nWords')(b.words)}
               ${b.pdfBytes?' · '+size(b.pdfBytes):''}
               · <span class="badge" style="margin:0">${flag(b.lang)}</span></span>
+            ${b.check&&!b.check.clean?`<span class="m warnline">⚠︎ ${esc(checkShort(b.check))}</span>`:''}
           </span>
         </button>
         <button class="more" data-more="${esc(b.id)}">⋯</button>
@@ -594,11 +629,13 @@ $('pick').onchange=async e=>{
       const blob=new Blob([buf],{type:'application/pdf'});
       doc=await openDoc(new Uint8Array(buf));
       const pages=[];
+      let trimmed=false;
       for(let n=1;n<=doc.numPages;n++){
         say(` — ${t('page')} ${n}/${doc.numPages}`);
         const page=await doc.getPage(n);
         const vp=page.getViewport({scale:1});
         const tc=await page.getTextContent();
+        if(page.view[0]||page.view[1])trimmed=true;
         const L=PDFText.layout(tc.items,vp.width,vp.height,page.view[0],page.view[1]);
         pages.push({n:n,lines:PDFText.slim(L.lines),cols:L.cols});
         page.cleanup();
@@ -607,11 +644,16 @@ $('pick').onchange=async e=>{
       const words=pages.reduce((a,p)=>a+p.lines.reduce(
         (b,l)=>b+l.t.split(/\s+/).filter(Boolean).length,0),0);
       const h=PDFText.headings(pages);
+      /* check the result before the book is used. Nothing here corrects
+         anything — the corrections already ran, on every page, as part of
+         reading it; this says how they went, so a rulebook you have just
+         added does not have to be taken on trust. */
+      const chk=PDFText.audit(pages,trimmed);
       const rec={id:'b'+Date.now()+'-'+i,
         title:cleanTitle(f.name,shelf.map(x=>x.title)),bgg:'',added:Date.now(),
         pdf:blob, pages:pages, words:words,
         lang:words?PDFText.guessLang(pages):'', index:PDFText.buildIndex(pages),
-        headings:h.list, bodySize:h.body};
+        headings:h.list, bodySize:h.body, check:chk};
       let kept=true;
       try{ await idbPut(rec); }
       catch(err){
@@ -624,7 +666,7 @@ $('pick').onchange=async e=>{
         `${t('nPages')(rec.pages.length)}, ${t('nWords')(rec.words)}`+
         ` · ${flag(rec.lang)}`+
         (words?'':`<br>${t('noText')}`)+
-        (kept?'':`<br>${t('noRoom')}`)+`</div>`;
+        (kept?'':`<br>${t('noRoom')}`)+`</div>`+checkCard(chk);
     }catch(err){
       const why=err.message==='no-lib'?t('noLib')
         :/InvalidPDF|not-a-pdf/i.test(err.name+' '+err.message)?t('notPdf')
@@ -635,6 +677,38 @@ $('pick').onchange=async e=>{
     }
   }
 };
+
+/* The check, as a card. Good news in one line, anything worth knowing under
+   it. Warnings are warnings, not refusals: a rulebook with a four-column map
+   in it works perfectly well, and the reader is better served by being told
+   which page to use Vybrat on than by having the book turned away. */
+/* the same check in one line, for the shelf */
+function checkShort(c){
+  const n=c.noText.length+c.perLine.length+c.manyCols.length;
+  const first=c.noText.length?t('chkPages')(c.noText)
+    :c.perLine.length?t('chkPages')(c.perLine)
+    :t('chkPages')(c.manyCols);
+  return (c.noText.length?t('chkShortNoText')
+    :c.perLine.length?t('chkShortPerLine')
+    :t('chkShortCols'))+' — '+first+(n>1?' …':'');
+}
+
+function checkCard(c){
+  if(!c)return '';
+  const good=[];
+  if(c.trimmed)good.push(t('chkTrim'));
+  if(c.columned)good.push(t('chkCols')(c.columned));
+  if(c.healed)good.push(t('chkHealed')(c.healed));
+  const bad=[];
+  if(c.noText.length)bad.push(t('chkNoText')(c.noText));
+  if(c.perLine.length)bad.push(t('chkPerLine')(c.perLine));
+  if(c.manyCols.length)bad.push(t('chkManyCols')(c.manyCols));
+  return `<div class="note" style="margin-top:8px"><b>${t('chkTitle')}</b><br>`+
+    (c.clean?t('chkClean')+'<br>':'')+
+    bad.map(s=>`⚠︎ ${s}<br>`).join('')+
+    good.map(s=>`✓ ${s}<br>`).join('')+
+    `<span class="dim">${t('chkWhy')}</span></div>`;
+}
 
 /* A file name is the only title there is, so clean it carefully: strip the
    words every rulebook has, keep everything that distinguishes one file from
