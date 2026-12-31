@@ -43,6 +43,65 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
     await ctx.close();
   }
 
+  /* ---------- A2. a trimmed page: the overlay has to land on the words ----------
+     A publisher sets a rulebook with bleed and trims it, so the box the page is
+     drawn from does not start at (0, 0). PDF.js draws from that corner and goes
+     on reporting text positions in the untrimmed space, so an overlay built
+     from them sits 29 points up and to the right of the words: a search hit
+     marks the wrong line and a tap lands on the wrong paragraph. Nothing a
+     browser prints is trimmed, so this is the one thing only pikepdf can show.
+     The test compares where the boxes are with where the ink is. */
+  {
+    console.log('\n# a page the publisher trimmed');
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
+    const pg = await ctx.newPage();
+    const errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    await pg.setInputFiles('#pick', path.join(PDFS, 'qadesh_orezany_cz.pdf'));
+    await pg.waitForFunction(() => document.querySelectorAll('#libList .book').length === 1,
+      null, { timeout: 60000 });
+    await pg.locator('#libList .book .head').click();
+    await pg.waitForSelector('#stage:not(.hide)', { timeout: 40000 });
+    /* page 2 is plain text, left aligned, with no rule or border to confuse ink
+       for type */
+    await pg.evaluate(() => { curPage = 2; selPara = -1; pageLines = []; paintPage(); });
+    await pg.waitForFunction(() => curPage === 2 && document.querySelectorAll('#ovl .pbox').length > 0,
+      null, { timeout: 60000 });
+    const fit = await pg.evaluate(() => {
+      const cv = document.getElementById('cv');
+      const g = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let y = 0; y < cv.height; y += 2)
+        for (let x = 0; x < cv.width; x += 2) {
+          if (g[(y * cv.width + x) * 4] > 150) continue;       /* not ink */
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      /* canvas pixels → the page units the overlay is laid out in */
+      const k = cv.width / cv.clientWidth * cssScale;
+      const ink = { x: x0 / k, y: y0 / k, r: x1 / k, b: y1 / k };
+      let bx = 1e9, by = 1e9, br = -1e9, bb = -1e9;
+      for (const p of paras) {
+        bx = Math.min(bx, p.box.x); by = Math.min(by, p.box.y);
+        br = Math.max(br, p.box.x + p.box.w); bb = Math.max(bb, p.box.y + p.box.h);
+      }
+      return { ink, box: { x: bx, y: by, r: br, b: bb }, w: cv.width, paras: paras.length };
+    });
+    const d = n => Math.round(n * 10) / 10;
+    console.log('   ink  ' + JSON.stringify(Object.keys(fit.ink).reduce((o, k) => (o[k] = d(fit.ink[k]), o), {})));
+    console.log('   boxes ' + JSON.stringify(Object.keys(fit.box).reduce((o, k) => (o[k] = d(fit.box[k]), o), {})));
+    /* the trim is 29.17 points; getting it wrong misses by that much */
+    ok(Math.abs(fit.ink.x - fit.box.x) < 8,
+      'the boxes start where the type starts (off by ' + d(fit.ink.x - fit.box.x) + ' pt)');
+    ok(Math.abs(fit.ink.y - fit.box.y) < 10,
+      'and at the top of it (off by ' + d(fit.ink.y - fit.box.y) + ' pt)');
+    ok(Math.abs(fit.ink.r - fit.box.r) < 10 && Math.abs(fit.ink.b - fit.box.b) < 12,
+      'and end where it ends');
+    ok(errs.length === 0, 'no page errors (' + errs.join(' | ') + ')');
+    await pg.screenshot({ path: path.join(SHOT, '8-trimmed-page.png'), fullPage: true });
+    await ctx.close();
+  }
+
   /* ---------- B. a file that is not a PDF ---------- */
   {
     console.log('\n# a file that is not a PDF');

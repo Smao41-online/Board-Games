@@ -136,7 +136,19 @@ needs a model key.
     scrambled, which is what tapping it returns. If any run of a line crosses a
     gutter, the whole line is full-width and is put back together in print
     order.
-13. **A column is measured by the type printed in it, near the line, not by the
+13. **A publisher's page does not start at (0, 0), and the overlay has to be
+    built from the corner it is drawn from.** `page.view` is the box PDF.js
+    draws the canvas from; *Armádní generál* is set with bleed and trimmed, so
+    its corner is (29.17, 29.17). `getTextContent()` goes on reporting
+    positions in the **untrimmed** space, so an overlay built from them sits
+    29 points up and to the right of the words — three lines' worth. A search
+    hit marked the wrong line and the margin beside it; a tap landed on the
+    wrong paragraph. `boxes()` subtracts the corner once, so every column, line
+    and box downstream is in the coordinates of the page on screen, and both
+    callers of `layout()` pass `page.view[0], page.view[1]`. Nothing a browser
+    prints is ever trimmed, which is why only `qadesh_orezany_cz.pdf` — a
+    generated file given a crop box by pikepdf — can catch this.
+14. **A column is measured by the type printed in it, near the line, not by the
     band.** A band runs margin to margin; the type inside it does not. Measured
     against the band, every line of a justified column "stopped short" and every
     line became its own paragraph — tap one and you got a line, not the
@@ -144,7 +156,7 @@ needs a model key.
     runs its prose around a flag, so one paragraph starts 229 pt wide and
     finishes 286 pt. `localW` takes the longest line within three lines, in the
     same column. A line ending in a hyphen never counts as short.
-14. **Line-end hyphens are healed when lines become a paragraph, and only
+15. **Line-end hyphens are healed when lines become a paragraph, and only
     then.** "odstraň- te" is not a word: it does not translate and it cannot be
     searched. `joinLines()` drops the hyphen when the next line carries on in
     lower case, and the index and the search snippets are built from paragraphs
@@ -157,7 +169,7 @@ needs a model key.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 101 assertions.
+  the repo and runs both suites. 105 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with
@@ -169,7 +181,7 @@ needs a model key.
   `http://localhost:8755/rules/index.html`, drive the picker with
   `page.setInputFiles`. Mock the relay with `ctx.route`; never measure
   bandwidth while intercepting, because routing disables the HTTP cache.
-- Test rulebooks are generated. Six kinds, and each one catches something:
+- Test rulebooks are generated. Seven kinds, and each one catches something:
   1. **English, single column** — Playwright `page.setContent(html)` then
      `page.pdf({format:'A4'})`.
   2. **Czech, single column, heavy diacritics** (`poušti`, `přízně`, `vítěz`).
@@ -187,7 +199,12 @@ needs a model key.
      broken over the line end with an explicit hyphen and a `<br>`. Page 2 is
      the plain case: a narrow justified column with nothing beside it, which
      used to come back as nine paragraphs of one line each. See invariants
-     12–14.
+     12–15.
+  3d. **A trimmed page** (`qadesh_orezany_cz.pdf`) — the same file with a crop
+     box inset by 29.17 pt, which is what *Armádní generál* has. pikepdf makes
+     it; Chromium cannot, because nothing a browser prints is trimmed. The test
+     compares the ink on the canvas with the paragraph boxes over it, and the
+     bug it catches misses by the whole 29 pt. See invariant 13.
   4. **Compressed object streams** — `pip install pikepdf`, then
      `pikepdf.open(src).save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)`.
   5. **A custom glyph-name encoding with no `/ToUnicode`** — the one that
@@ -207,7 +224,7 @@ needs a model key.
   `page.evaluate` and then `#selBtn` is clicked.
 - Real rulebook PDFs are still the honest test. Ask for them. *Armádní generál
   — velitel zásobování* (Rexhry, Czech, 20 pages, 13 MB) was the one that found
-  invariants 12–14; it is **not** in the repository and must never be (invariant
+  invariants 12–15; it is **not** in the repository and must never be (invariant
   1). Keep a copy outside the checkout and re-run it by hand after any change to
   `pdftext.js`. What it should give: page 12 ten tappable paragraphs, not
   thirty-eight; page 9's "Spojené státy americké mají loďstvo ve Východním

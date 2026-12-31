@@ -79,7 +79,7 @@ Czech letters come back. Reading order is not — that part is
 column, read the columns left to right, and group lines into paragraphs by the
 page's own leading.
 
-Four things a publisher does that cost real work to get right, each found on a
+Five things a publisher does that cost real work to get right, each found on a
 real rulebook rather than guessed at:
 
 | What is on the page | What it did before |
@@ -88,6 +88,7 @@ real rulebook rather than guessed at:
 | Type set narrower than the page | Measured against the page, every line of a justified column had "stopped short", so every line became its own paragraph. Tapping gave you a line. Now a column is measured by the longest line printed near it. |
 | Prose running round a figure, so the measure changes part way down | The paragraph was cut where the picture ends. |
 | A word hyphenated over the line end | "odstraň- te" — not a word, so it would not translate and could not be found. The page still shows the hyphen it prints; the paragraph, the search index and the snippets put the word back together. |
+| A page set with bleed and then **trimmed**, so it does not start at (0, 0) | PDF.js draws the canvas from the trimmed corner but goes on reporting text positions in the untrimmed space. The whole overlay sat 29 points up and to the right of the words — three lines' worth: a search hit marked the margin above the line, and a tap landed on the wrong paragraph. Nothing a browser prints is trimmed, so only a publisher's file shows it. |
 
 > A rulebook from the previous version cannot be carried over: the only thing
 > stored then was the broken text, and there is no PDF beside it to redraw from.

@@ -22,6 +22,14 @@ Three kinds, and each one catches something the others do not.
 
 3. A scan: one image, no text layer at all. The pages must still draw and the
    app must say plainly that there is nothing to search.
+
+4. A trimmed page. A publisher sets a rulebook with bleed and then trims it, so
+   the box the page is drawn from does not start at (0, 0) — Armádní generál's
+   starts at (29.17, 29.17). PDF.js draws from that corner but goes on
+   reporting text positions in the untrimmed space, so an overlay built from
+   them sits 29 points up and to the right of the words: a search hit marks the
+   wrong line and a tap lands on the wrong paragraph. Nothing a browser prints
+   is ever trimmed, so no generated rulebook could show this.
 """
 import pathlib
 import sys
@@ -153,6 +161,25 @@ def scan():
     print('wrote not_a_pdf.pdf')
 
 
+# ------------------------------------------------------- 4. a trimmed page
+TRIM = 29.17            # what Armádní generál's own crop box is inset by
+
+
+def trimmed():
+    src = OUT / 'qadesh_priklady_cz.pdf'
+    if not src.exists():
+        print('skip qadesh_orezany_cz.pdf — run make-rulebooks.js first')
+        return
+    pdf = pikepdf.open(src)
+    for page in pdf.pages:
+        box = [float(v) for v in page.MediaBox]
+        page.CropBox = Array([box[0] + TRIM, box[1] + TRIM,
+                              box[2] - TRIM, box[3] - TRIM])
+    pdf.save(OUT / 'qadesh_orezany_cz.pdf')
+    print('wrote qadesh_orezany_cz.pdf')
+
+
 object_streams()
 custom_encoding()
 scan()
+trimmed()
