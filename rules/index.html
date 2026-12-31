@@ -84,7 +84,10 @@ input::placeholder{color:#5c6672}
    picking is a mode you turn on rather than a gesture: a drag cannot mean
    both "scroll" and "select". */
 #ovl.pick{touch-action:none;background:rgba(88,166,255,.07)}
-#ovl.pick .pbox{pointer-events:none}
+/* the boxes mark, they do not catch: the tap is resolved against all of them
+   at once, in #ovl's own handler, so the paragraph nearest the finger wins
+   rather than whichever box happens to be drawn last */
+.pbox{pointer-events:none}
 #mq{position:absolute;border:2px dashed var(--accent2);border-radius:4px;
   background:rgba(88,166,255,.2);pointer-events:none}
 .pbox{position:absolute;border-radius:3px}
@@ -686,6 +689,14 @@ function markAll(text,toks,phrase){
   }
   return s;
 }
+/* A page's paragraphs as text, with the publisher's line-end hyphens healed —
+   the same text the index was built from and the same text a tap returns. */
+function paraTexts(page){
+  const by={};
+  for(const l of (page.lines||[]))(by[l.p]||(by[l.p]=[])).push(l.t);
+  return Object.keys(by).map(k=>PDFText.joinLines(by[k]));
+}
+
 /* A search result shows a window around the hit; the reader never clips, which
    is why the two are separate — a paragraph cut off at 280 characters is the
    kind of thing that makes a rulebook unreadable. */
@@ -726,17 +737,23 @@ async function runSearch(){
       const head=(b.headings||[]).filter(h=>h.page===+pg)
         .find(h=>toks.some(w=>fold(h.t).indexOf(w)>=0));
       let best=null, bonus=0;
-      for(let li=0;li<page.lines.length;li++){
-        const l=page.lines[li], f=fold(l.t);
+      /* by paragraph, not by line. The index is built from paragraphs, so a
+         word the publisher hyphenated over a line break is findable — and if
+         the snippet were still looked for line by line, the page would be found
+         and then dropped for want of anything to show. A paragraph also reads
+         better under a result than the one line the word happens to sit in. */
+      const text=paraTexts(page);
+      for(let li=0;li<text.length;li++){
+        const l=text[li], f=fold(l);
         /* the heading is already named above the snippet; showing it again as
            the snippet says the same thing twice, so take what follows it */
-        if(head&&l.t===head.t){
-          const next=page.lines.slice(li+1).find(x=>x.t.length>30);
-          if(next&&!best){best=next.t;bonus=2;}
+        if(head&&l===head.t){
+          const next=text.slice(li+1).find(x=>x.length>30);
+          if(next&&!best){best=next;bonus=2;}
           continue;
         }
-        if(toks.length>1&&f.indexOf(phrase)>=0){best=l.t;bonus=6;break;}
-        if(!best&&toks.some(w=>f.indexOf(w)>=0))best=l.t;
+        if(toks.length>1&&f.indexOf(phrase)>=0){best=l;bonus=6;break;}
+        if(!best&&toks.some(w=>f.indexOf(w)>=0))best=l;
       }
       if(!best&&head)best=head.t;
       if(!best)continue;
@@ -775,7 +792,7 @@ let zoom=1;
 let doc=null, docId='', rTask=null, renderSeq=0, paras=[], selPara=-1;
 /* what the page currently on screen is made of, in PDF units, plus the factor
    that turns those into the CSS pixels the overlay is positioned in */
-let pageLines=[], cssScale=1, picking=false, mqShown=false;
+let pageLines=[], cssScale=1, picking=false, mqShown=false, eatClick=false;
 
 function closeDoc(){
   if(rTask){try{rTask.cancel();}catch(e){}rTask=null;}
@@ -950,7 +967,12 @@ async function renderPage(){
       html+=`<div class="hbox" style="left:${(m.x*css).toFixed(1)}px;top:${(m.y*css).toFixed(1)}px;`+
         `width:${(m.w*css).toFixed(1)}px;height:${(m.h*css).toFixed(1)}px"></div>`;
     ovl.innerHTML=html;
-    ovl.querySelectorAll('[data-p]').forEach(n=>n.onclick=()=>pickPara(+n.dataset.p));
+    ovl.onclick=e=>{
+      if(eatClick){eatClick=false;return;}
+      if(picking)return;                 /* the window mode owns the pointer */
+      const r=mqRect(e), hit=paraAt(r.x/cssScale,r.y/cssScale);
+      if(hit>=0)pickPara(hit);
+    };
     ovl.classList.toggle('pick',picking);
     bindPick();
     page.cleanup();
@@ -1038,14 +1060,43 @@ function bindPick(){
   ovl.onpointercancel=()=>{ mqFrom=null; };
 }
 
+/* Which paragraph a finger meant, in page units.
+   Paragraph boxes overlap — a table cell sits inside the block around it, a
+   caption inside a map — and the first or the topmost box is not the one the
+   finger was pointing at. Take the smallest box that contains the point, which
+   is the most specific thing printed there. If the point fell between two
+   paragraphs, take the nearest one within about five millimetres: on a phone
+   the gap between two paragraphs is narrower than a fingertip. */
+function paraAt(x,y){
+  let best=-1,area=Infinity;
+  for(let i=0;i<paras.length;i++){
+    const b=paras[i].box;
+    if(x<b.x||x>b.x+b.w||y<b.y||y>b.y+b.h)continue;
+    const a=b.w*b.h;
+    if(a<area){area=a;best=i;}
+  }
+  if(best>=0)return best;
+  let near=-1,far=Infinity;
+  for(let i=0;i<paras.length;i++){
+    const b=paras[i].box;
+    const dx=Math.max(b.x-x,0,x-(b.x+b.w)), dy=Math.max(b.y-y,0,y-(b.y+b.h));
+    const d=Math.sqrt(dx*dx+dy*dy);
+    if(d<far){far=d;near=i;}
+  }
+  return far<=14?near:-1;
+}
+
 /* everything printed inside the window, in reading order */
 function takeBox(a,b){
+  /* a pointer sequence the window mode has already dealt with is followed by a
+     click, and the overlay's own tap handler would undo the window or toggle
+     the paragraph straight back off */
+  eatClick=true;
   const r={x0:Math.min(a.x,b.x)/cssScale, x1:Math.max(a.x,b.x)/cssScale,
            y0:Math.min(a.y,b.y)/cssScale, y1:Math.max(a.y,b.y)/cssScale};
   if((r.x1-r.x0)<6||(r.y1-r.y0)<6){      /* a tap, not a drag */
     setPick(false);
-    const hit=paras.findIndex(g=>r.x0>=g.box.x&&r.x0<=g.box.x+g.box.w&&
-                                 r.y0>=g.box.y&&r.y0<=g.box.y+g.box.h);
+    const hit=paraAt(r.x0,r.y0);
     if(hit>=0)pickPara(hit);
     return;
   }
@@ -1114,7 +1165,7 @@ function groupParas(lines){
       x1=Math.max(x1,l.x+l.w); y1=Math.max(y1,l.y+l.h);
     }
     g.box={x:x0-1,y:y0-1,w:(x1-x0)+2,h:(y1-y0)+2};
-    g.text=g.lines.map(l=>l.t).join(' ');
+    g.text=PDFText.joinLines(g.lines.map(l=>l.t));
   }
   return out;
 }
