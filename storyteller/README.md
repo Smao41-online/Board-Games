@@ -31,6 +31,28 @@ A character is not only a pitch setting. The text is cut into clauses and the
 app chooses the **silence between them** — 560 ms for the dramatic reader,
 120 ms for the funny one. That timing is most of what the ear actually hears.
 
+## Numbers, read as Czech actually says them
+
+The engines all lean on espeak-ng to turn Czech text into sounds, and its
+number handling is wrong in a way a Czech player hears instantly. A rules card
+is mostly numbers, so the app puts the text right before any voice sees it:
+
+| On the card | espeak would say | what you hear now |
+|---|---|---|
+| `2 pole` | dva pole | **dvě** pole |
+| `2 karty` | dva karty | **dvě** karty |
+| `1 kartu` | jeden kartu | **jednu** kartu |
+| `2. kartu` | dva kartu | **druhou** kartu |
+| `atd.` | á té dé | a tak dále |
+| `č. 2` | če — *and the sentence broke in half* | číslo dvě |
+| `2-4 hráče` | dva čtyři hráče | dva **až** čtyři hráče |
+
+Only **one** and **two** take a gender in Czech, so the whole problem is
+knowing the gender of the word after the digit. A rules card's vocabulary is
+small, so the app simply looks it up — and a word it does not know keeps its
+digit, because a wrong guess is worse than what espeak already does. The text
+on screen is untouched: you still read `2 pole`.
+
 ## English words inside the Czech
 
 A card keeps the game's title in English on purpose, and a Czech voice spelling
@@ -119,6 +141,11 @@ down. None of them needs a key or an account.
 - **Silent switch.** iOS silences *speech* with the ring/silent switch on some
   versions. If nothing is heard, that is the first thing to check. The neural
   voices play through the media channel, which the switch usually leaves alone.
+- **An unknown noun keeps its digit.** The app knows the words a rules card
+  normally uses (karta, pole, bod, kostka, mince, kolo, figurka…). After an
+  unusual one, `1` and `2` are read as espeak reads them, which may be the
+  wrong gender. Writing the number out in the transcript (step 3) fixes that
+  card.
 - **Glossy cards and screens** read badly. Matte card, no flash reflection,
   phone close, plenty of light.
 - **Free translators are approximate** and know nothing about board game

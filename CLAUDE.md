@@ -85,7 +85,33 @@ highlight stays per-clause.
     must land together.** The shell is cache-first with a refresh behind it, so
     without a bump the first open after a deploy pairs a new page with an old
     worker — different message protocol, silent failure.
-17. **English detection needs two independent signals, never capitalisation
+17. **espeak-ng's Czech number handling is wrong, and that — not the voice —
+    is most of what "painful to listen to" meant.** Measured against
+    espeak-ng 1.51: `2 pole`→"dva pole" (dvě), `2 karty`→"dva karty" (dvě),
+    `1 karta`→"jeden karta" (jedna), `2. kartu`→"dva kartu" (the ordinal is
+    dropped), `atd.`→"á té dé" spelled out, `č.`→"če" **and a sentence break
+    in the middle of the line**. Seven lines in ten. `czechSay()` fixes the
+    text on the way to every engine; the text on screen is left alone.
+    Only **one and two** take a gender in Czech, so the whole problem is the
+    gender of the following noun — looked up in `CZ_GENDER`, and a word that
+    is not there keeps its digit, because a wrong guess is worse than espeak.
+    Verify changes by running the output back through `espeak-ng -v cs -q -x`.
+18. **`clauses()` must not split on an abbreviation's or an ordinal's full
+    stop** — `Hráč č. 2 začíná.` was being cut into two clauses with a pause
+    between "č." and the number it belongs to.
+19. **Do not resample a voice that already matches the asked-for sex.**
+    Playing a clip at 0.96 or 1.07 shifts every formant, and that is the tinny
+    colour that makes a synthetic voice obvious. `shift` is 1 for a native
+    voice; only a cross-sex substitution resamples. Character comes from pace
+    and silence (invariant 1), not pitch.
+20. **Stay near each model's own `length_scale`** — `LEN_MIN`/`LEN_MAX` cap it
+    at 0.80–1.35×. The first tuning stretched Kasandra to 1.49× to match
+    Jirka's pace; a VITS voice slurs as it is pulled from what it trained on.
+    Let the two readers differ in pace instead.
+21. **The reverb was a tin can.** 1.1 s of raw white noise at 22 % wet over a
+    voice reads as "underwater". It is 0.45 s, steeply decayed, low-passed,
+    and no character uses more than 9 %.
+22. **English detection needs two independent signals, never capitalisation
     alone** — Czech proper nouns are capitalised too. And the obvious letter
     rules are not all safe: `ck` is everywhere in Czech (`-cký`), so it only
     counts at the end of a word; `sh` is a real cluster (`shoda`) and `x`
@@ -125,5 +151,10 @@ carried a cron for six months that never fired.
 - `speechSynthesis` alone is not enough to stub: Chromium refuses a plain
   object for `utterance.voice`, so `SpeechSynthesisUtterance` needs a stub too
   (`Object.defineProperty` again).
-- The segmenter is pure and testable in node: slice `function clauses(` to the
-  `speaking` banner out of the extracted script and `require` it.
+- The segmenter and `czechSay()` are pure and testable in node: slice from the
+  `A full stop that ends an abbreviation` comment to the `speaking` banner out
+  of the extracted script and `require` it.
+- `apt-get install espeak-ng` gives the same g2p the app uses, so
+  `espeak-ng -v cs -q -x "<text>"` shows what a Czech line will actually be
+  pronounced as. This is the only way to check a normalisation change without
+  a Czech ear — do it before and after.
