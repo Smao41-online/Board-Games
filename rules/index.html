@@ -599,7 +599,7 @@ $('pick').onchange=async e=>{
         const page=await doc.getPage(n);
         const vp=page.getViewport({scale:1});
         const tc=await page.getTextContent();
-        const L=PDFText.layout(tc.items,vp.width,vp.height);
+        const L=PDFText.layout(tc.items,vp.width,vp.height,page.view[0],page.view[1]);
         pages.push({n:n,lines:PDFText.slim(L.lines),cols:L.cols});
         page.cleanup();
         if(n%4===0)await sleep(0);
@@ -952,7 +952,11 @@ async function renderPage(){
        with the geometry recomputed here so a hit lands where it is printed */
     const tc=await page.getTextContent();
     if(my!==renderSeq)return;
-    const L=PDFText.layout(tc.items,base.width,base.height);
+    /* page.view is the box the canvas is drawn from. A publisher trims the
+       page, so its bottom-left corner is not (0, 0) and the text positions
+       PDF.js reports are still in the untrimmed space — pass the corner or the
+       whole overlay sits three lines above the words. */
+    const L=PDFText.layout(tc.items,base.width,base.height,page.view[0],page.view[1]);
     paras=groupParas(L.lines);
     pageLines=L.lines;
     cssScale=css;
