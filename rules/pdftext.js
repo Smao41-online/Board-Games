@@ -461,6 +461,47 @@
     return { body: body, list: out };
   }
 
+  /* ---------- what the reader made of a rulebook ----------
+     Every correction this file knows about runs on every page of every import;
+     there is no second pass and no repaired copy of the PDF. What was missing
+     was any way to tell whether a rulebook you have just added came out well,
+     short of flipping through it. So: look at the result and report.
+
+     It reports and never blocks. A page of a map really does read as four
+     columns of labels, and that is fine — the point is to say so, not to
+     refuse the book. Everything looked for here is the symptom of a failure
+     this app has actually had:
+
+       noText    the page has no text layer (a scan, or a page of pure artwork)
+       perLine   almost every line is its own paragraph, which is what a
+                 mis-measured column looks like from the outside
+       manyCols  four or more columns, which on a page of prose means the
+                 gutter finder has invented them
+
+     and two counts worth seeing because they are the corrections doing their
+     work: how many pages are set in columns, and how many broken words were
+     put back together. */
+  function audit(pages, trimmed) {
+    const out = {
+      pages: (pages || []).length, noText: [], perLine: [], manyCols: [],
+      columned: 0, healed: 0, trimmed: !!trimmed
+    };
+    for (const p of (pages || [])) {
+      const lines = p.lines || [];
+      if (!lines.length) { out.noText.push(p.n); continue; }
+      const seen = {};
+      for (const l of lines) seen[l.p] = 1;
+      if (lines.length >= 12 && Object.keys(seen).length / lines.length > 0.8)
+        out.perLine.push(p.n);
+      if ((p.cols || 1) >= 4) out.manyCols.push(p.n);
+      if ((p.cols || 1) >= 2) out.columned++;
+      for (let i = 0; i < lines.length - 1; i++)
+        if (HYPHEN.test(lines[i].t) && lines[i + 1].p === lines[i].p) out.healed++;
+    }
+    out.clean = !out.noText.length && !out.perLine.length && !out.manyCols.length;
+    return out;
+  }
+
   /* What goes into IndexedDB: the words and the shape of the page, not the
      geometry — that is recomputed from the PDF when a page is rendered, which
      keeps the stored record small and the highlight exact. */
@@ -469,7 +510,8 @@
   const API = {
     layout: layout, boxes: boxes, columns: columns, gutters: gutters,
     buildIndex: buildIndex, guessLang: guessLang, headings: headings,
-    slim: slim, fold: fold, joinLines: joinLines, SECTIONS: SECTIONS
+    slim: slim, fold: fold, joinLines: joinLines, audit: audit,
+    SECTIONS: SECTIONS
   };
   root.PDFText = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

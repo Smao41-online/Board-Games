@@ -29,7 +29,7 @@ needs a model key.
 | File | Role |
 |---|---|
 | `rules/index.html` | **the whole app** — library, search, the drawn page and its tap/highlight overlay, the text view, translation, both languages. Everything inline. |
-| `rules/pdftext.js` | PDF.js text items → gutters, columns, lines in reading order, paragraphs; plus the word index, the language guess and the section headings. Takes the plain objects `getTextContent()` returns and nothing else, so it runs in node (`module.exports`) and is tested there. |
+| `rules/pdftext.js` | PDF.js text items → gutters, columns, lines in reading order, paragraphs; plus the word index, the language guess, the section headings and `audit()`, the import check. Takes the plain objects `getTextContent()` returns and nothing else, so it runs in node (`module.exports`) and is tested there. |
 | `rules/vendor/` | PDF.js 3.11.174 legacy, vendored: `pdf.min.js`, `pdf.worker.min.js`, `standard_fonts/`. Do not upgrade without reading invariant 6. |
 | `rules/sw.js` | offline shell, PDF.js included. Never caches a translation. The standard fonts are cached on demand, not on install. |
 
@@ -59,6 +59,25 @@ needs a model key.
   first. When a key arrives: a Cloudflare Worker holds it, exactly as
   `storyteller/worker/worker.js` holds the Azure key, and the retrieval is
   already there — the index picks the pages, those pages become the context.
+- **The PDF is never modified, and there is no correction pass.** Everything
+  the reader knows about a publisher's typesetting — the trimmed page, lines
+  decided whole rather than run by run, the measured column, healed hyphens —
+  is how a page is *read*, in `pdftext.js`, on every page of every import and
+  again at render time. There is one reading path and no repaired copy of the
+  file. Do not be tempted to "normalise" a rulebook into a second PDF: the page
+  on screen is the publisher's own bytes, that is the whole point of invariant
+  1 and of drawing the page at all, and a rewritten file would have to be kept,
+  stored and kept in step.
+  **PDF.js itself is untouched** — the vendored bundle has not been edited
+  since the day it was added and must not be, or an upgrade silently drops the
+  patch (invariant 6). Every fix lives in our own code on top of it.
+  What the user *can* reasonably want from "check it first" is to be told how
+  the reading went, which is `PDFText.audit()`: it looks at the result and
+  reports pages with no text layer, pages where almost every line came out as
+  its own paragraph, and pages that read as four or more columns, plus the
+  counts worth seeing. **It reports and never blocks** — a page of a map really
+  does read as four columns of labels, and refusing the book over it would be
+  worse than useless.
 - **Two independent languages**, both switchable mid-game: the rulebook's
   (detected) and the interface's (chosen). Every string is in `T`.
 - **Three ways to pick what gets translated, because one is not enough.** Tap a
@@ -169,7 +188,7 @@ needs a model key.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 105 assertions.
+  the repo and runs both suites. 114 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with

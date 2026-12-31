@@ -159,6 +159,23 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok(ex.a.lines.some(l => /^KÁDEŠ$/.test(l)) && !ex.a.text.includes('KÁDEŠKÁDEŠ'),
     'a label printed twice for its outline is read once');
 
+  /* ---------- 3d. the import check ----------
+     The corrections are not a pass over the PDF, they are how it is read, and
+     they run on every page of every import. What the check adds is the only
+     thing that was missing: being told how they went, so a rulebook you have
+     just added does not have to be taken on trust. It reports and never
+     refuses — a page of a map really does read as four columns. */
+  console.log('\n# the import check');
+  const card = await pg.locator('#importMsg').innerText();
+  console.log('   ' + card.replace(/\n/g, ' | '));
+  ok(/Kontrola sazby/.test(card), 'the check is shown with the book');
+  ok(/Oříznut|trimmed/i.test(card) === false, 'this one is not trimmed, so it does not claim to be');
+  ok(/Dělená slova spojena: [1-9]/.test(card), 'it counts the words it put back together');
+  ok(/Sloupcová sazba/.test(card), 'and the pages set in columns');
+  ok(!/⚠︎/.test(card), 'and flags nothing on a rulebook that read cleanly');
+  ok((await pg.locator('#libList .warnline').count()) === 0,
+    'so no warning on the shelf either');
+
   /* ---------- 4. search across every rulebook, then the hit on the page ---------- */
   console.log('\n# search');
   await pg.click('nav button[data-v="vFind"]');

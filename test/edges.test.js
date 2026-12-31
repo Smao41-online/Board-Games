@@ -26,6 +26,8 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
     const msg = await pg.locator('#importMsg').innerText();
     console.log('   ' + msg.replace(/\n/g, ' | '));
     ok(/sken|scan/i.test(msg), 'it says the PDF is a scan');
+    ok(/Kontrola sazby/.test(msg) && /Bez textové vrstvy \(strana 1\)/.test(msg),
+      'the check names the page with no text layer');
     ok(!/🇬🇧|🇨🇿/.test(msg), 'and claims no language, having no text to judge by');
     await pg.locator('#libList .book .head').click();
     await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
@@ -98,6 +100,12 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
     ok(Math.abs(fit.ink.r - fit.box.r) < 10 && Math.abs(fit.ink.b - fit.box.b) < 12,
       'and end where it ends');
     ok(errs.length === 0, 'no page errors (' + errs.join(' | ') + ')');
+    /* and the check says the trim was seen, rather than leaving you to notice */
+    await pg.click('nav button[data-v="vLib"]');
+    const chk = await pg.locator('#importMsg').innerText();
+    console.log('   ' + chk.replace(/\n/g, ' | '));
+    ok(/Oříznutá sazba rozpoznána/.test(chk), 'the check says the trim was recognised');
+    ok(!/⚠︎/.test(chk), 'and flags nothing else on it');
     await pg.screenshot({ path: path.join(SHOT, '8-trimmed-page.png'), fullPage: true });
     await ctx.close();
   }

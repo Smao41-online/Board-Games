@@ -90,6 +90,20 @@ real rulebook rather than guessed at:
 | A word hyphenated over the line end | "odstraň- te" — not a word, so it would not translate and could not be found. The page still shows the hyphen it prints; the paragraph, the search index and the snippets put the word back together. |
 | A page set with bleed and then **trimmed**, so it does not start at (0, 0) | PDF.js draws the canvas from the trimmed corner but goes on reporting text positions in the untrimmed space. The whole overlay sat 29 points up and to the right of the words — three lines' worth: a search hit marked the margin above the line, and a tap landed on the wrong paragraph. Nothing a browser prints is trimmed, so only a publisher's file shows it. |
 
+All of this is how the page is **read**, not a repair pass: the PDF is never
+modified, there is no second copy, and PDF.js itself is stock. Every correction
+runs on every page of every rulebook you add, which is why there is nothing to
+turn on.
+
+What the app does say out loud is how the reading went. Add a rulebook and it
+reports back — trimmed page recognised, 14 pages set in columns, 169 broken
+words put back together — and names any page that came out badly: no text
+layer, paragraphs that would not join, a page reading as four or more columns.
+It **reports and never refuses**: a page of a map really does read as four
+columns of labels, and the useful thing is to be told which page to use
+**Vybrat** on, not to have the book turned away. The flag stays on the shelf
+beside the book, so it is still there a week later.
+
 > A rulebook from the previous version cannot be carried over: the only thing
 > stored then was the broken text, and there is no PDF beside it to redraw from.
 > The app says so once and offers to clear the old library.
