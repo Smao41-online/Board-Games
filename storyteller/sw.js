@@ -10,7 +10,7 @@
    version paired with a new page speaks the wrong protocol. A new name makes
    install fetch both afresh. The VOICE cache keeps its name, so a voice
    already on the phone is not thrown away. */
-const SHELL = 'story-shell-v2';
+const SHELL = 'story-shell-v3';
 const LIB = 'story-lib-v1';
 const AUDIO = 'story-audio-v1';     /* spoken clauses, written by the page */
 const VOICE = 'story-voice-v1';     /* the offline voice model, by the worker */

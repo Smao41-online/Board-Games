@@ -332,7 +332,7 @@ function toast(m,ms){const t=$('toast');t.textContent=m;t.classList.add('show');
 const CHARACTERS={
   drama:{
     icon:'🎭', name:'Dramatický', blurb:'pomalu, temně, s pauzami',
-    rate:.80, pitch:1.00, gap:560, comma:260, wobble:.05, endSlow:.86,
+    rate:.80, pitch:1.00, gap:640, comma:300, wobble:.05, endSlow:.86,
     sample:'Ticho padlo na stůl. A pak… se otevřely dveře.'
   },
   funny:{
@@ -342,7 +342,7 @@ const CHARACTERS={
   },
   fairy:{
     icon:'🧚', name:'Pohádkový', blurb:'klidně, jako před spaním',
-    rate:.92, pitch:1.14, gap:380, comma:170, wobble:.06, endSlow:.90,
+    rate:.92, pitch:1.14, gap:420, comma:190, wobble:.06, endSlow:.90,
     sample:'Za devatero horami a devatero řekami bylo jedno království.'
   }
 };
@@ -489,12 +489,27 @@ $('voiceList').addEventListener('click',e=>{
    text is cut into clauses: it reads better, it lets the screen follow along,
    and it is what makes the three characters sound different. Written without
    regex look-behind, which an iPhone SE on iOS 15 does not have. */
+/* A full stop that ends an abbreviation or an ordinal is not the end of a
+   sentence. Without this, `Hráč č. 2 začíná.` is cut into "Hráč č." and
+   "2 začíná." — two clauses, two pauses, and a number stranded from its
+   noun. No look-behind: the text so far is already in hand. */
+const ABBR_END=/(^|[\s("„«])(atd|apod|napr|např|tj|tzn|tzv|mj|resp|c|č|str|obr|min|max|cca|kap|sv|st|ks|hl|tis|mil)\.$/i;
+const ORD_END=/\d\.$/;
+const LOWER_NEXT=/^ [a-zà-öø-ÿ]/;
+function endsSentence(buf,rest){
+  if(ABBR_END.test(buf))return false;
+  /* "2. kolo" is an ordinal; "2. Kolo" could be either, so only a following
+     lower-case word keeps the clause together. */
+  if(ORD_END.test(buf)&&LOWER_NEXT.test(rest))return false;
+  return true;
+}
 function clauses(text){
   const s=String(text||'').replace(/\s+/g,' ').trim();
   const out=[]; let buf='';
   for(let i=0;i<s.length;i++){
     const ch=s[i]; buf+=ch;
-    const hard='.!?…:;'.indexOf(ch)>=0;
+    let hard='.!?…:;'.indexOf(ch)>=0;
+    if(hard&&ch==='.'&&!endsSentence(buf,s.slice(i+1,i+3)))hard=false;
     const soft=(ch===','||ch==='—'||ch==='–')&&buf.length>55;
     const next=s[i+1];
     if((hard||soft)&&(next===undefined||next===' ')){
@@ -504,6 +519,124 @@ function clauses(text){
   }
   if(buf.trim())out.push({t:buf.trim(),soft:false});
   return out.length?out:[{t:s,soft:false}];
+}
+
+/* ===================== saying Czech properly =====================
+   espeak-ng, which both Piper and the phone's own voice lean on for Czech,
+   normalises numbers and abbreviations badly — and a rules card is mostly
+   numbers. Measured against espeak-ng 1.51:
+
+     "2 pole"   → dva pole     · should be dvě pole    (neuter)
+     "2 karty"  → dva karty    · should be dvě karty   (feminine)
+     "1 karta"  → jeden karta  · should be jedna karta
+     "2. kartu" → dva kartu    · the ordinal is thrown away
+     "atd."     → á té dé      · spelled out letter by letter
+     "č. 2"     → če · and a full stop, cutting the sentence in half
+
+   Seven lines in ten come out as grammar no Czech player would let pass, and
+   that is most of what "it sounds painful" means — far more than the timbre
+   of any voice. None of it is the model's doing and all of it is ours, so the
+   text is put right on the way to the engine. The text on screen is left
+   exactly as it was: the reader wants to see "2 pole".
+
+   Only **one and two** take a gender in Czech; three and up are invariant.
+   So the whole problem reduces to: what gender is the word after the digit?
+   A rules card's vocabulary is small and closed, so it is looked up — and a
+   word that is not in the list leaves its digit untouched, because guessing
+   wrong is worse than what espeak already does. */
+const CZ_GENDER=(function(){
+  const g={};
+  const add=(sex,words)=>words.split(' ').forEach(w=>{g[w]=sex;});
+  add('f','karta karty kartu kartě kartou karet kartami kartách '
+        +'kostka kostky kostku kostek kostkou figurka figurky figurku figurek '
+        +'surovina suroviny surovinu surovin mince minci mincí '
+        +'akce akci akcí cesta cesty cestu cest osada osady osadu osad '
+        +'silnice silnici silnic schopnost schopnosti schopností '
+        +'ovce ovcí cihla cihly cihlu cihel vlna vlny vlnu '
+        +'truhla truhly truhlu runa runy runu zbraň zbraně '
+        +'minuta minuty minut hodina hodiny hodin sekunda sekundy sekund '
+        +'otázka otázky otázek odpověď odpovědi stavba stavby staveb '
+        +'věž věže lodě lodi karma rada rady');
+  add('n','pole polí polem políčko políčka políček kolo kola kol '
+        +'město města měst dřevo dřeva zlato zlata obilí '
+        +'místo místa míst vejce zvíře zvířata světlo světla '
+        +'pravidlo pravidla pravidel vítězství zboží jídlo jídla');
+  add('m','bod body bodů bodem žeton žetony žetonů hráč hráče hráčů '
+        +'tah tahu tahy tahů krok kroky kroků kámen kameny kamenů '
+        +'rytíř rytíře dělník dělníky dělníků voják vojáky vojáků '
+        +'dům domy domů zdroj zdroje zdrojů dílek dílky balíček balíčky '
+        +'kus kusy kusů týden týdny soupeř soupeře soupeřů '
+        +'tábor tábory ostrov ostrovy vlak vlaky vagón vagóny '
+        +'panák panáci sloup sloupy meč meče štít štíty');
+  return g;
+})();
+const CZ_ONE={m:'jeden',f:'jedna',n:'jedno'};
+const CZ_TWO={m:'dva',f:'dvě',n:'dvě'};
+/* nominative, by gender; two and four upwards also need a feminine accusative
+   ("druhou kartu"), which the -u on the noun gives away. */
+const CZ_ORD={
+  1:['první','první','první','první'],      2:['druhý','druhá','druhé','druhou'],
+  3:['třetí','třetí','třetí','třetí'],      4:['čtvrtý','čtvrtá','čtvrté','čtvrtou'],
+  5:['pátý','pátá','páté','pátou'],         6:['šestý','šestá','šesté','šestou'],
+  7:['sedmý','sedmá','sedmé','sedmou'],     8:['osmý','osmá','osmé','osmou'],
+  9:['devátý','devátá','deváté','devátou'], 10:['desátý','desátá','desáté','desátou']
+};
+const CZ_ABBR={
+  'atd':'a tak dále', 'apod':'a podobně', 'např':'například', 'napr':'například',
+  'tj':'to jest', 'tzn':'to znamená', 'mj':'mimo jiné', 'resp':'respektive',
+  'č':'číslo', 'c':'číslo', 'str':'strana', 'obr':'obrázek', 'kap':'kapitola',
+  'cca':'přibližně', 'tis':'tisíc', 'mil':'milion'
+};
+const CZ_WORD_RE='[A-Za-zÀ-ÖØ-öø-ž]+';
+function czechSay(text){
+  let s=String(text==null?'':text);
+
+  /* 1 · abbreviations. Doing these first also stops espeak treating the stop
+     as the end of a sentence and dropping a long pause into the middle. */
+  s=s.replace(new RegExp('('+CZ_WORD_RE+')\\.( +|$)','g'),(all,w,tail,at)=>{
+    const k=w.toLowerCase();
+    if(!CZ_ABBR[k])return all;
+    /* "atd." at the end of a sentence spends one full stop on two jobs, so
+       the expansion has to put the sentence's own stop back — otherwise the
+       reader runs straight into the next line. */
+    const after=s.slice(at+all.length);
+    const ends=!tail||/^[A-ZÀ-ÖØ-Þ]/.test(after);
+    return CZ_ABBR[k]+(ends?'.':'')+(tail||'');
+  });
+  /* min./max. mean "at least"/"at most" when a number follows */
+  s=s.replace(/\b(min|max)\.\s*(\d)/gi,(all,w,d)=>
+    (w.toLowerCase()==='min'?'minimálně ':'maximálně ')+d);
+
+  /* 2 · ordinals: "2. kartu" → "druhou kartu". Only where the noun is known,
+     so the gender — and, from a final -u, the case — are not a guess. */
+  s=s.replace(new RegExp('(\\d+)\\.\\s+('+CZ_WORD_RE+')','g'),(all,n,w)=>{
+    const forms=CZ_ORD[+n], sex=CZ_GENDER[w.toLowerCase()];
+    if(!forms||!sex)return all;
+    const acc=sex==='f'&&/u$/.test(w);
+    const form=acc?forms[3]:forms[sex==='m'?0:sex==='f'?1:2];
+    return form+' '+w;
+  });
+
+  /* 3 · one and two, and ranges like "2-4 hráče", which also want the "až"
+     that the hyphen stands for. */
+  s=s.replace(new RegExp('(\\d+)(\\s*[-–—]\\s*\\d+)?\\s+('+CZ_WORD_RE+')','g'),
+    (all,n,range,w)=>{
+      const sex=CZ_GENDER[w.toLowerCase()];
+      if(!sex)return all;
+      let head=n;
+      if(n==='1')head=(sex==='f'&&/u$/.test(w))?'jednu':CZ_ONE[sex];
+      else if(n==='2')head=CZ_TWO[sex];
+      const tail=range?' až '+range.replace(/[^\d]/g,''):'';
+      return head+tail+' '+w;
+    });
+
+  /* 4 · percent takes a different ending at one, at two to four, and above */
+  s=s.replace(/(\d+)\s*%/g,(all,n)=>{
+    const v=+n;
+    return n+' '+(v===1?'procento':v>=2&&v<=4?'procenta':'procent');
+  });
+  s=s.replace(/(\d)\s*[×x]\s*(\d)/g,'$1 krát $2');
+  return s;
 }
 
 /* ===================== Czech, with English inside it =====================
@@ -711,7 +844,7 @@ function speakText(text,who,hostId){
     const rs=langRuns(cl.t);
     rs.forEach((r,k)=>{
       const lastRun=k===rs.length-1;
-      const u=new SpeechSynthesisUtterance(r.t);
+      const u=new SpeechSynthesisUtterance(r.lang==='cs'?czechSay(r.t):r.t);
       if(r.lang==='en'&&en&&en.voice){
         /* An English title in the middle of a Czech line: the voice changes,
            the character does not — only gentler, because a title is a name. */
@@ -807,9 +940,9 @@ const cloudReady=()=>!!(tts&&tts.url);
    speed and pitch, which is a far smaller nudge than the phone needed, because
    the voice already has a person in it. */
 const CLOUD={
-  drama:{rate:-16,pitch:-5, wet:.22, speed:1.00},
-  funny:{rate:+22,pitch:+13,wet:.04, speed:1.03},
-  fairy:{rate:-5, pitch:+3, wet:.10, speed:1.00}
+  drama:{rate:-16,pitch:-5, wet:.09, speed:1.00},
+  funny:{rate:+22,pitch:+13,wet:.02, speed:1.03},
+  fairy:{rate:-5, pitch:+3, wet:.05, speed:1.00}
 };
 
 let ac=null, acDry=null, acWet=null, acOut=null, curSrc=null, curDone=null;
@@ -825,11 +958,21 @@ function unlockAudio(){
       acOut=ac.createGain(); acOut.gain.value=1; acOut.connect(ac.destination);
       acDry=ac.createGain(); acDry.connect(acOut);
       acWet=ac.createGain(); acWet.gain.value=0;
+      /* A room, not a tin can. The first version was 1.1 s of raw white noise
+         and it sat 22 % over the dramatic reader — bright, dense and fizzy,
+         which on a voice reads as "underwater" and was a good part of why the
+         result sounded synthetic. This is short, steeply decayed and rolled
+         off at the top, the way a small room actually behaves, and no
+         character uses much of it. */
       const conv=ac.createConvolver();
-      const len=Math.floor(ac.sampleRate*1.1), ir=ac.createBuffer(2,len,ac.sampleRate);
+      const len=Math.floor(ac.sampleRate*0.45), ir=ac.createBuffer(2,len,ac.sampleRate);
       for(let c=0;c<2;c++){
         const d=ir.getChannelData(c);
-        for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6);
+        let lp=0;
+        for(let i=0;i<len;i++){
+          lp=lp*0.72+(Math.random()*2-1)*0.28;      /* soak up the highs */
+          d[i]=lp*Math.pow(1-i/len,4.2);
+        }
       }
       conv.buffer=ir; acWet.connect(conv); conv.connect(acOut);
     }
@@ -910,7 +1053,7 @@ async function cloudSpeak(text,who,hostId){
       jobs[i]=langRuns(cls[i].t).map(r=>{
         if(r.lang!=='cs')return {lang:'en',t:r.t};
         const wob=who.key==='funny'?Math.round((Math.random()*2-1)*8):0;
-        const p=cloudClip(r.t,who.sex,set.rate,set.pitch+wob)
+        const p=cloudClip(czechSay(r.t),who.sex,set.rate,set.pitch+wob)
           .then(ab=>ac.decodeAudioData(ab.slice(0)));
         p.catch(()=>{});           /* a clause fetched ahead and never reached
                                       must not surface as an unhandled rejection;
@@ -992,15 +1135,32 @@ function piperSynth(voice,text,scales){
    two fifths, so every character slows her down where it speeds him up.
    `nw` multiplies noise_w, the wobble in phoneme lengths, and her default is
    already 0.8 against his 0.333 — so the funny reader's nudge is smaller on
-   her, or she warbles. */
+   her, or she warbles.
+
+   Two rules learned from the user calling the result painful to listen to:
+
+   · **A voice that already matches the asked-for sex is never resampled.**
+     Playing a clip at 0.96 or 1.07 shifts every formant with it, and a
+     formant shift is exactly the tinny, not-quite-human colour that makes a
+     synthetic voice obvious. It bought very little character and cost the
+     one thing the voice had. `shift` is 1 for a native voice now, and the
+     character comes from pace and silence — which is invariant 1 anyway.
+   · **Stay near the model's own settings.** A VITS voice degrades as it is
+     pulled away from what it was trained on; the first tuning stretched
+     Kasandra to 1.49× her own `length_scale` to match Jirka's pace, which
+     is well outside it. The stretch is capped now and she is simply allowed
+     to be the brisker reader of the two. */
 const OFFLINE={
-  drama:{wet:.22,
-    jirka:{speed:.88, shift:.96, nw:1.26}, kasandra:{speed:.67,shift:.97, nw:1.00}},
-  funny:{wet:.04,
-    jirka:{speed:1.18,shift:1.05,nw:1.80}, kasandra:{speed:.89,shift:1.07,nw:1.25}},
-  fairy:{wet:.10,
-    jirka:{speed:.97, shift:1.00,nw:1.00}, kasandra:{speed:.74,shift:1.02,nw:.85}}
+  drama:{wet:.09,
+    jirka:{speed:.88, shift:1, nw:1.15}, kasandra:{speed:.77,shift:1, nw:1.00}},
+  funny:{wet:.02,
+    jirka:{speed:1.18,shift:1, nw:1.45}, kasandra:{speed:.95,shift:1, nw:1.20}},
+  fairy:{wet:.05,
+    jirka:{speed:.97, shift:1, nw:1.00}, kasandra:{speed:.85,shift:1, nw:.90}}
 };
+/* How far the model may be pulled from its own length_scale before it starts
+   to slur. Measured clean to 1.6; 1.35 is comfortably inside it. */
+const LEN_MIN=.80, LEN_MAX=1.35;
 /* Only when the needed voice is missing: lift the man or drop the woman. */
 const PIPER_CROSS={f:1.15,m:.86};
 async function offlineSpeak(text,who,hostId){
@@ -1009,6 +1169,7 @@ async function offlineSpeak(text,who,hostId){
   if(!pf)throw new Error('žádný hlas v telefonu');
   const c=CHARACTERS[who.key], set=OFFLINE[who.key], tune=set[pf.id];
   const shift=tune.shift*(pf.shift?PIPER_CROSS[who.sex]:1);
+  const lenMul=Math.max(LEN_MIN,Math.min(LEN_MAX,shift/tune.speed));
   const cls=clauses(text);
   if(!unlockAudio())throw new Error('bez zvuku');
   const jobs=[];
@@ -1017,7 +1178,7 @@ async function offlineSpeak(text,who,hostId){
     if(!jobs[i]){
       jobs[i]=langRuns(cls[i].t).map(r=>{
         if(r.lang!=='cs')return {lang:'en',t:r.t};
-        const p=piperSynth(pf.id,r.t,{lengthMul:shift/tune.speed,noiseWMul:tune.nw})
+        const p=piperSynth(pf.id,czechSay(r.t),{lengthMul:lenMul,noiseWMul:tune.nw})
           .then(res=>{
             const buf=ac.createBuffer(1,res.pcm.length,res.rate);
             buf.copyToChannel(res.pcm,0);

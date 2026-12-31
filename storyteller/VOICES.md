@@ -12,6 +12,12 @@ out of that, and the app will use both: whichever is available, best first.
 English words inside a Czech line — a game's title — are read by the phone's
 own English voice in every case, which needs no setting up and no download.
 
+Czech numbers and abbreviations are rewritten into words before any of the
+three engines sees them (`2 pole` → *dvě pole*, `atd.` → *a tak dále*), because
+espeak-ng — which both the phone's voice and Piper use for Czech — gets the
+gender and the ordinals wrong. That fix applies to every engine, including
+Azure, and needs no setting up either.
+
 With both set up the app takes Azure when there is signal and the voices in the
 phone when there is not. With neither, it falls back to Zuzana and says so.
 
