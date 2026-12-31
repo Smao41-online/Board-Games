@@ -21,7 +21,11 @@ th,td { border: 1px solid #888; padding: 3pt 5pt; text-align: left }
 th { background:#eee; font-family: Helvetica, Arial, sans-serif }
 .page-break { break-before: page }
 .two { column-count: 2; column-gap: 11mm; column-fill: auto }
+.tight { column-count: 2; column-gap: 4mm; column-fill: auto }
 .full { column-span: all }
+h1.full, h2.full { column-span: all }
+.banner { column-span: all; background:#ddd; border:1px solid #888; padding:4pt 6pt;
+          margin:8pt 0; font-family: Helvetica, Arial, sans-serif; font-size:11pt }
 `;
 
 const EN = `
@@ -187,6 +191,57 @@ any attack in progress is called off with no result.</p>
 </div>
 `;
 
+/* The case a real rulebook actually is, and the one the first column finder
+   missed: a narrow gutter, and full-width banners and tables that cross it, so
+   the empty strip between the columns is interrupted several times down the
+   page. Czech, because that is the edition the user owns. */
+const TIGHT = `
+<h1 class="full">Qadesh — vozy na Orontu</h1>
+<div class="tight">
+<h2>Přehled hry</h2>
+<p>Dvě armády se střetnou u brodu přes Orontes. Jeden hráč velí egyptským
+vozům, druhý chetitské koalici. Hra trvá osm kol, nebo dokud se jeden tábor
+nezhroutí.</p>
+<h2>Příprava</h2>
+<p>Rozložte mapu tak, aby řeka tekla od severu k jihu. Egyptský hráč umístí
+oddíly Amona a Rea na západní břeh, chetitský hráč pak postaví všechny vozy na
+východní břeh do tří polí od města.</p>
+<p>Zamíchejte balíček rozkazů a rozdejte každému veliteli tři karty. Ukazatele
+morálky postavte na osmičku jejich stupnice.</p>
+<div class="banner">Důležité: brod se dá přejít jen pěchotou, nikdy vozy.</div>
+<h2>Průběh kola</h2>
+<p>Každé kolo má čtyři fáze v tomto pořadí: rozkazy, pohyb, boj a morálka.
+Fázi dokončí oba hráči dřív, než začne další; karta zahraná mimo svou fázi se
+prostě vrací majiteli do ruky.</p>
+<h3>Rozkazy</h3>
+<p>Oba velitelé tajně zvolí jednu kartu a odkryjí ji společně. Vyšší číslo
+táhne první, nižší si lízne náhradní kartu.</p>
+<h3>Pohyb</h3>
+<p>Vozy se pohybují až o čtyři pole po otevřeném terénu, o dvě v křoví, a do
+bažiny nesmějí vůbec. Pěchota jde dvě pole kamkoli a za celý svůj pohyb smí
+přejít brod.</p>
+<div class="banner">Příklad: vůz v křoví u brodu má pohyb dvě pole, ne čtyři.</div>
+<h3>Boj</h3>
+<p>Boj se vyhodnocuje pole po poli, v pořadí, které zvolí útočník. Porovnej
+sílu útočníka se silou obránce a najdi výsledek v tabulce; řeka počítá jeden
+stupeň ve prospěch obránce.</p>
+<h2>Bodování a vítězství</h2>
+<p>Tábor se zhroutí, jakmile jeho stupnice morálky klesne na nulu. Pokud se do
+konce osmého kola nezhroutí ani jeden, spočítejte pole východního břehu, která
+každá armáda drží; vyšší počet vyhrává a shoda je historická remíza.</p>
+<h2>Konec hry</h2>
+<p>Hra končí v okamžiku, kdy stupnice morálky klesne na nulu, klidně uprostřed
+fáze. Kolo se nedohrává: zlomená armáda je prostě pryč a probíhající útok se
+odvolá bez výsledku.</p>
+</div>
+<table class="full">
+  <tr><th>Síla</th><th>Výsledek na souši</th><th>Výsledek u řeky</th></tr>
+  <tr><td>1 : 1</td><td>obránce ustupuje</td><td>bez výsledku</td></tr>
+  <tr><td>2 : 1</td><td>obránce padá</td><td>obránce ustupuje</td></tr>
+  <tr><td>3 : 1</td><td>obránce padá, vozy postupují</td><td>obránce padá</td></tr>
+</table>
+`;
+
 /* A long one, to see what a real rulebook costs: how long the import takes,
    how big the stored record is, and how fast a page turns. */
 function BIG() {
@@ -207,7 +262,8 @@ function BIG() {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
   const pg = await b.newPage();
   const files = [['caravans_rules_en.pdf', EN], ['karavany_pravidla_cz.pdf', CS],
-    ['qadesh_two_column_en.pdf', TWO], ['velka_pravidla_cz.pdf', BIG()]];
+    ['qadesh_two_column_en.pdf', TWO], ['qadesh_uzka_mezera_cz.pdf', TIGHT],
+    ['velka_pravidla_cz.pdf', BIG()]];
   for (const [name, body] of files) {
     await pg.setContent(`<!doctype html><meta charset="utf-8"><style>${base}</style><body>${body}</body>`);
     await pg.emulateMedia({ media: 'print' });

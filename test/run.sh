@@ -23,10 +23,6 @@ if(!m){console.error("no inline script found");process.exit(1)}
 fs.writeFileSync("/tmp/rc-app.js",m[1]);
 '
 node --check /tmp/rc-app.js
-# iOS 15 cannot parse a look-behind, and the whole script then fails to load
-if grep -n '(?<[=!]' rules/*.js rules/index.html; then
-  echo "look-behind found — an iPhone SE 1st gen will not load this"; exit 1
-fi
 echo "   ok"
 
 echo "== test rulebooks"

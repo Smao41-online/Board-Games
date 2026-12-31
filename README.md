@@ -5,7 +5,7 @@ in Czech or English, during the game. Plus a learning mode: a summary of how the
 game works, and worked examples of the rules people always get wrong.
 
 **Open it:** <https://smao41-online.github.io/Board-Games/rules/> in **Safari** →
-Share → **Add to Home Screen**.
+Share → **Add to Home Screen**. Built for an iPhone 16 on a current iOS.
 
 **Status: the keyless half is built and working.** It shows rulebooks, searches
 them, navigates them and translates them. It does **not** yet answer in its own
@@ -23,7 +23,10 @@ decision was to build everything that works without one first.
 | **Search every rulebook at once** | Type `clo` or `toll` and get the passages, by book and page. Diacritics optional: `pousti` finds *poušti*. |
 | **The hit is marked where it is printed** | Open a result and the word is highlighted **on the page itself**, in place. |
 | **Jump to the part you need** | Every rulebook has Setup, Turn, End of game, Scoring. The app finds those headings and puts them on one row of chips. |
-| **Read it in the other language** | Tap any paragraph — on the page or in the text view — and the translation appears below it. The original never disappears. |
+| **Read it in the other language** | Three ways to say what to translate, and the translation appears below the page with the original above it. |
+| **Tap a paragraph** | The quick one. Works when the app has guessed the paragraph right, which on an ordinary page it does. |
+| **Draw a window over the page** | **Vybrat** → drag a box over exactly the part you mean — half a sentence, one cell of a table, three paragraphs down one column. Whatever is printed inside it gets translated, in reading order. No guessing involved. |
+| **Mark it with your finger** | In the text view the text is real text, so the iPhone's own selection handles work; mark a phrase and **Přeložit výběr** appears. |
 | **A text-only view** | The same page as plain, reflowed text, in reading order, for a small screen or a heavy page. |
 | **Hand it to BoardGameGeek** | When nothing in the rulebook covers the question, one button takes it to the people who argued about it for a decade. |
 | **Czech and English, switchable mid-game** | The interface language and the rulebook language are separate choices, both changeable at any moment. |
@@ -44,12 +47,31 @@ of words.
 | Czech letters missing or wrong — `Vítìzové pou¹tì` | It knew WinAnsi and `/ToUnicode` and nothing else. A rulebook whose fonts use a custom encoding — which is most of them — came out mangled. |
 | Two columns read as one | Lines were built from baselines alone, so the left column's line was glued to the right column's. |
 
+### The second pass at the columns
+
+The first fix found the gutter by projecting the page's whitespace straight
+down and looking for a strip that stays empty. That works on a test page and
+loses to a real rulebook, which sets its columns **4 mm** apart rather than 11
+and drops banners, headings and tables across them — so the strip is
+interrupted, the page reads as one column, and you get *"Přehled hry Egyptský
+hráč umístí…"*: a heading from the left column welded to a line from the
+right.
+
+What works is to project only the items **narrower than 55% of the page** —
+the wide ones are exactly the things that cross a gutter — and to let the
+gutter be dirty, occupied in up to a fifth of the page's bands. What stops
+that from inventing columns on a single-column page is not a tighter
+threshold but the share-of-text check that follows it: the strip between a
+bullet and its text splits the page into one band holding all the words and
+one holding almost none, and that split is thrown away.
+
 The fix is **PDF.js**, Mozilla's reader, the one behind every browser's own PDF
 viewer. It does both jobs at once:
 
 - it **draws the page** on a canvas, so what is on screen is the actual rulebook;
 - it gives back **every run of text with its position**, so the search index,
-  the highlight and the translation all work over that same real page.
+  the highlight, the selection window and the translation all work over that
+  same real page.
 
 Font encodings, CID fonts and ligatures are its day job, which is where the
 Czech letters come back. Reading order is not — that part is
@@ -171,10 +193,12 @@ A language model does this natively; nothing needs translating in advance.
 ### Why PDF.js 3.x legacy, and why vendored
 
 - **3.x, not 4.x.** The 4.x builds are written with class static blocks, which
-  Safari first understood in 16.4. An iPhone SE 1st generation tops out at iOS
-  15, where the file would not parse at all — not one broken feature, a blank
-  app. 3.11.174's legacy build has none of that syntax and carries its own
-  polyfills.
+  Safari first understood in 16.4. The phone was an iPhone SE 1st generation,
+  which tops out at iOS 15, where the file would not parse at all — not one
+  broken feature, a blank app. 3.11.174's legacy build has none of that syntax
+  and carries its own polyfills. That constraint has since gone (the phone is
+  an iPhone 16 now) and the upgrade is open; it is worth doing on its own,
+  rather than mixed into a change that also moves the layout code.
 - **Vendored, not a CDN.** The page on screen is drawn from the PDF, so the
   library is not an optional extra: it has to be there at the table, with no
   signal, and it must not be able to move or disappear under the app. It is

@@ -1,11 +1,13 @@
 # Rules coach — project context
 
-An iPhone app (SE and newer) that shows a game's rulebook PDF as the publisher
+An iPhone app that shows a game's rulebook PDF as the publisher
 set it, searches every rulebook at once and marks the hit on the page, answers
 players' questions in Czech or English, falls back to BoardGameGeek when the
 rulebook does not cover the question, and teaches a game through a summary and
-worked examples. Lives on branch **`Rules_coach`** — develop, commit and push
-there. This is an orphan branch: it shares no history with the galaxy or the
+worked examples. **The phone is an iPhone 16 on a current iOS**; the SE 1st
+generation was the target until its owner moved on, and the floor the code now
+assumes is iOS 16.4. Lives on branch **`Rules_coach`** — develop, commit and
+push there. This is an orphan branch: it shares no history with the galaxy or the
 other apps, and nothing from them belongs here.
 
 **Read `README.md` first.** The keyless half is built and working: load a PDF,
@@ -59,6 +61,13 @@ needs a model key.
   already there — the index picks the pages, those pages become the context.
 - **Two independent languages**, both switchable mid-game: the rulebook's
   (detected) and the interface's (chosen). Every string is in `T`.
+- **Three ways to pick what gets translated, because one is not enough.** Tap a
+  paragraph is the quick one and depends on the app having guessed where the
+  paragraph ends. **Vybrat / Select** turns the overlay into a drag-a-window
+  mode: whatever is printed inside the rectangle is translated, in reading
+  order, and the app's guess does not come into it. In the text view the text
+  is real, so iOS gives its own handles and a **Přeložit výběr** button appears
+  over whatever is marked. All three end in `showTranslation()`.
 
 ## Hard-won invariants
 
@@ -78,24 +87,42 @@ needs a model key.
    which also needs this app's folder added to it.
 5. **The camera and any cross-origin fetch need https** — the app runs from the
    live URL, never from a file.
-6. **PDF.js stays on the 3.x legacy build until the SE 1st generation is
-   dropped.** 4.x uses class static blocks (Safari 16.4) and
-   `Promise.withResolvers`; on iOS 15 the file does not parse, so the app is
-   blank rather than degraded. 3.11.174's legacy build has neither. It does
-   call `Array.prototype.at`, which iOS 15.0–15.3 lacks and core-js does *not*
-   polyfill in that bundle — `index.html` shims `at` and `Object.hasOwn` before
-   loading it.
-7. **No look-behind in a regex.** An iPhone SE 1st generation is on iOS 15 and
-   cannot parse one — the whole script fails to load, not just that function.
-   `sentences()` is hand-written for this reason.
+6. **PDF.js is on the 3.x legacy build, and no longer has to be.** It was
+   pinned there because 4.x uses class static blocks (Safari 16.4) and
+   `Promise.withResolvers`, which iOS 15 cannot even parse — a blank app, not a
+   degraded one. That constraint is gone with the SE. Upgrading is now a fair
+   piece of work to do on its own, with the suite in `test/` to catch it: 4.x
+   ships ES modules, so `lib()` would load `pdf.min.mjs` with a dynamic
+   `import()` instead of a script tag, and the worker becomes a module worker.
+   Do not fold it into a change that also alters the layout code — when a real
+   rulebook then reads wrong, nobody can tell which half did it.
+   The `Array.prototype.at` and `Object.hasOwn` shims at the top of the inline
+   script were there for iOS 15.0–15.3, which 3.11's bundle calls but does not
+   polyfill. They cost three lines and they keep the app working on an older
+   phone someone hands you at the table, so they stay.
+7. **Look-behind in a regex is allowed again** (Safari 16.4), but `sentences()`
+   stays hand-written: it works, it is tested, and rewriting it buys nothing.
 8. **Czech plurals are 1 / 2–4 / 5+** — "3 strany", not "3 stran". `nPages`,
    `nWords` and `nBooks` in `T` do it; do not interpolate a bare noun.
-9. **Marking a hit and clipping a snippet are two functions.** `markAll()`
+9. **A gutter is found by projecting only the narrow items, and it may be
+   dirty.** The textbook whitespace projection — every item, strip must be
+   empty all the way down — fails on a real rulebook, and failing means the two
+   columns are welded together line by line: "Přehled hry Egyptský hráč
+   umístí…". Two reasons, both normal typesetting: the gutter is 4 mm and not
+   11, and full-width banners, headings and tables cross it. So `gutters()`
+   ignores any item wider than 55% of the page (those are the things that cross
+   it) and lets a gutter be occupied in up to 20% of the bands. What stops it
+   inventing columns on a single-column page is not a tighter threshold but the
+   share-of-text check in `columns()`: a strip between a bullet and its text
+   makes one band with all the words and one with almost none, and that cut is
+   dropped. Any change here must be run against `qadesh_uzka_mezera_cz.pdf`
+   *and* every single-column test file.
+10. **Marking a hit and clipping a snippet are two functions.** `markAll()`
    marks and never shortens — the reader uses it. `snippet()` clips to a window
    around the hit and is only for search results. Using `snippet()` in the
    reader truncates paragraphs with an ellipsis, which is how the page became
    unreadable the first time it was tried.
-10. **A nested dictionary needs brace counting, a `/Length` is the only safe
+11. **A nested dictionary needs brace counting, a `/Length` is the only safe
     stream length, and an InDesign rulebook hides its page tree in `/ObjStm`.**
     These were the hand-written reader's scars; PDF.js handles all three. They
     are kept here because the object-stream case is still worth testing against
@@ -103,13 +130,16 @@ needs a model key.
 
 ## Testing
 
+- `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
+  the repo and runs both suites. 88 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
-  same for `pdftext.js` and `sw.js`. Grep for `(?<` while you are there.
+  same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with
   `GlobalWorkerOptions.workerSrc` pointed at the vendored worker gives a fast
   loop for the column and paragraph logic, with no browser.
 - Playwright: `executablePath:'/opt/pw-browsers/chromium'`,
-  `devices['iPhone SE']`. Serve with `python3 -m http.server 8755`, load
+  `devices['iPhone 16']` (override with `RC_DEVICE`). Serve with
+  `python3 -m http.server 8755`, load
   `http://localhost:8755/rules/index.html`, drive the picker with
   `page.setInputFiles`. Mock the relay with `ctx.route`; never measure
   bandwidth while intercepting, because routing disables the HTTP cache.
@@ -119,6 +149,10 @@ needs a model key.
   2. **Czech, single column, heavy diacritics** (`poušti`, `přízně`, `vítěz`).
   3. **Two columns** — the reading-order case. Chromium `column-count:2` with a
      `column-span:all` title.
+  3b. **Two columns the way a publisher sets them** — `column-gap:4mm`, with
+     banners and a full-width table crossing the gutter. This is the one that
+     matters: the 11 mm version passes with a column finder that the real
+     thing defeats. See invariant 9.
   4. **Compressed object streams** — `pip install pikepdf`, then
      `pikepdf.open(src).save(dst, object_stream_mode=pikepdf.ObjectStreamMode.generate)`.
   5. **A custom glyph-name encoding with no `/ToUnicode`** — the one that
@@ -129,6 +163,11 @@ needs a model key.
      `Vítìzové pou¹tì`; PDF.js reads it correctly. Also worth having: an
      image-only "scan" with no text layer, and a file that is not a PDF.
 - Prove the fix, every time: the Czech test PDF's diacritics survive into
-  IndexedDB, the two-column PDF's left column is read before its right one, and
-  a search hit paints an `.hbox` on the rendered canvas.
+  IndexedDB, the two-column PDFs' left column is read before the right one and
+  no stored line welds the two together, a search hit paints an `.hbox` on the
+  rendered canvas, and a window dragged over one column picks up nothing from
+  the other.
+- The selection window is driven with `page.mouse.down/move/up` over `#ovl`
+  after clicking `#bPick`; the native text selection is made with a `Range` in
+  `page.evaluate` and then `#selBtn` is clicked.
 - Real rulebook PDFs are still the honest test. Ask for them.

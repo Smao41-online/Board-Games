@@ -1,9 +1,12 @@
-/* Rules coach — the awkward cases, on an iPhone SE. */
+/* Rules coach — the awkward cases. */
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const PDFS = process.env.RC_PDFS || path.join(__dirname, 'pdfs');
 const SHOT = process.env.RC_SHOTS || path.join(__dirname, 'shots');
 const URL = (process.env.RC_URL || 'http://localhost:8755') + '/rules/index.html';
+/* The phone this is actually used on. The SE 1st gen was the target until
+   its owner moved to an iPhone 16 on a current iOS. */
+const DEV = process.env.RC_DEVICE || 'iPhone 16';
 require('fs').mkdirSync(SHOT, { recursive: true });
 let fails = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
@@ -14,7 +17,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   /* ---------- A. a scan: pages draw, nothing is searchable, and it says so ---------- */
   {
     console.log('\n# a scanned rulebook (no text layer)');
-    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
     const pg = await ctx.newPage();
     const errs = []; pg.on('pageerror', e => errs.push(e.message));
     await pg.goto(URL, { waitUntil: 'networkidle' });
@@ -43,7 +46,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   /* ---------- B. a file that is not a PDF ---------- */
   {
     console.log('\n# a file that is not a PDF');
-    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
     const pg = await ctx.newPage();
     await pg.goto(URL, { waitUntil: 'networkidle' });
     await pg.setInputFiles('#pick', path.join(PDFS, 'not_a_pdf.pdf'));
@@ -58,7 +61,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   /* ---------- C. the library itself cannot be fetched ---------- */
   {
     console.log('\n# PDF.js cannot be loaded at all');
-    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
     await ctx.route(/vendor\/pdf\.min\.js/, r => r.abort());
     const pg = await ctx.newPage();
     await pg.goto(URL, { waitUntil: 'load' });
@@ -74,7 +77,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   /* ---------- D. a 24-page rulebook: how long and how big ---------- */
   {
     console.log('\n# a 24-page rulebook');
-    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
     const pg = await ctx.newPage();
     await pg.goto(URL, { waitUntil: 'networkidle' });
     const t0 = Date.now();
@@ -127,7 +130,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   /* ---------- E. the old library from the previous version ---------- */
   {
     console.log('\n# a library left over from the old reader');
-    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
     const pg = await ctx.newPage();
     await pg.goto(URL, { waitUntil: 'networkidle' });
     await pg.evaluate(() => new Promise(done => {
@@ -154,7 +157,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   /* ---------- F. the reload-on-update guard does not loop ---------- */
   {
     console.log('\n# the service worker takes over without a reload loop');
-    const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+    const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
     const pg = await ctx.newPage();
     let loads = 0;
     pg.on('load', () => loads++);

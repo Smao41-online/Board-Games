@@ -1,17 +1,20 @@
-/* Rules coach — end to end on an iPhone SE. */
+/* Rules coach — end to end on the phone it is used on. */
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const PDFS = process.env.RC_PDFS || path.join(__dirname, 'pdfs');
 const SHOT = process.env.RC_SHOTS || path.join(__dirname, 'shots');
 require('fs').mkdirSync(SHOT, { recursive: true });
 const URL = (process.env.RC_URL || 'http://localhost:8755') + '/rules/index.html';
+/* The phone this is actually used on. The SE 1st gen was the target until
+   its owner moved to an iPhone 16 on a current iOS. */
+const DEV = process.env.RC_DEVICE || 'iPhone 16';
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 
 (async () => {
   const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
-  const ctx = await b.newContext(Object.assign({}, devices['iPhone SE'], { locale: 'cs-CZ' }));
+  const ctx = await b.newContext(Object.assign({}, devices[DEV], { locale: 'cs-CZ' }));
   const pg = await ctx.newPage();
   const errs = [];
   pg.on('pageerror', e => errs.push('pageerror: ' + e.message));
@@ -76,6 +79,31 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   });
   ok(objn.pages === 2 && objn.words > 300, 'object-stream PDF read (' + objn.pages + ' pages, ' + objn.words + ' words)');
   ok(objn.has.indexOf('Zamíchejte destičky oáz') >= 0, 'its Czech text is intact');
+
+  /* ---------- 3b. a rulebook set the way a real one is ----------
+     A 4 mm gutter, and banners and a table crossing it. Projecting the page's
+     whitespace straight down calls this one column and welds the two columns
+     together line by line, which is what the user was looking at. */
+  console.log('\n# import: two columns, tight gutter, banners across it');
+  await pg.setInputFiles('#pick', path.join(PDFS, 'qadesh_uzka_mezera_cz.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#libList .book').length === 4, null, { timeout: 60000 });
+  const tight = await pg.evaluate(async () => {
+    const d = await new Promise(r => { const q = indexedDB.open('rc.books.v2', 1); q.onsuccess = () => r(q.result); });
+    const all = await new Promise(r => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); });
+    const b = all.find(x => /mezera/i.test(x.title));
+    return { cols: b.pages[0].cols, lines: b.pages[0].lines.map(l => l.t), text: b.pages[0].lines.map(l => l.t).join(' ') };
+  });
+  ok(tight.cols === 2, 'two columns found through the banners (cols=' + tight.cols + ')');
+  ok(!tight.lines.some(l => /Přehled hry\s+Egyptský/.test(l)),
+    'no line welds the left column to the right');
+  const iPrehled = tight.text.indexOf('Dvě armády se střetnou');
+  const iPriprava = tight.text.indexOf('Rozložte mapu tak');
+  const iBanner = tight.text.indexOf('brod se dá přejít jen pěchotou');
+  const iKolo = tight.text.indexOf('Každé kolo má čtyři fáze');
+  ok(iPrehled >= 0 && iPriprava > iPrehled && iBanner > iPriprava && iKolo > iBanner,
+    'left column, then right column, then the banner, then the next block');
+  ok(tight.text.indexOf('Dvě armády se střetnou u brodu přes Orontes. Jeden hráč velí egyptským vozům') >= 0,
+    'and a paragraph reads straight through');
 
   /* ---------- 4. search across every rulebook, then the hit on the page ---------- */
   console.log('\n# search');
@@ -165,6 +193,93 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   await pg.click('#mPage');
   await pg.waitForSelector('#stage:not(.hide)');
 
+  /* ---------- 8b. the selection window ----------
+     The point of it: say exactly which part of the page to translate, instead
+     of trusting the app to have guessed where a paragraph ends. */
+  console.log('\n# drawing a selection window on the page');
+  await pg.click('nav button[data-v="vLib"]');
+  await pg.locator('#libList .book .head').filter({ hasText: 'mezera' }).click();
+  await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 30000 });
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  ok(await pg.locator('#mq').isHidden(), 'no window to start with');
+  await pg.click('#bPick');
+  ok(/t[áa]hni|drag/i.test(await pg.locator('#readMsg').innerText()), 'it says what to do');
+  /* the biggest paragraph in the left column, near the top of the page */
+  const target = await pg.evaluate(() => {
+    const sheet = document.getElementById('sheet');
+    let best = null, area = -1;
+    document.querySelectorAll('#ovl .pbox').forEach(n => {
+      if (n.offsetLeft + n.offsetWidth > sheet.offsetWidth * 0.5) return;
+      if (n.offsetTop + n.offsetHeight > 330) return;
+      const a = n.offsetWidth * n.offsetHeight;
+      if (a > area) { area = a; best = n; }
+    });
+    return best && { l: best.offsetLeft, t: best.offsetTop, w: best.offsetWidth, h: best.offsetHeight };
+  });
+  ok(!!target, 'found a paragraph in the left column to drag over');
+  const sb = await pg.locator('#sheet').boundingBox();
+  await pg.mouse.move(sb.x + target.l + 2, sb.y + target.t + 2);
+  await pg.mouse.down();
+  await pg.mouse.move(sb.x + target.l + target.w / 2, sb.y + target.t + target.h / 2, { steps: 6 });
+  await pg.mouse.move(sb.x + target.l + target.w - 2, sb.y + target.t + target.h - 2, { steps: 6 });
+  await pg.mouse.up();
+  await pg.waitForSelector('#trBox .tr', { timeout: 15000 });
+  ok(await pg.locator('#mq').isVisible(), 'the window stays on the page');
+  const picked = await pg.locator('#trBox .src').innerText();
+  console.log('   picked: ' + JSON.stringify(picked.slice(0, 80)));
+  ok(picked.length > 40, 'it picked up the text inside the window');
+  ok(!/Rozložte mapu|Zamíchejte balíček/.test(picked),
+    'and nothing from the other column');
+  ok(await pg.locator('#bClear').isVisible(), 'and offers to clear it');
+  await pg.waitForFunction(() => /TRANSLATED BY THE TEST/.test(document.getElementById('trBox').innerText),
+    null, { timeout: 20000 });
+  ok(true, 'and translated it');
+  await pg.screenshot({ path: path.join(SHOT, '6-selection-window.png'), fullPage: true });
+
+  await pg.click('#bClear');
+  ok(await pg.locator('#mq').isHidden(), 'clearing takes the window away');
+
+  /* a tap while picking is still a tap, not an empty window */
+  await pg.click('#bPick');
+  await pg.mouse.click(sb.x + target.l + 10, sb.y + target.t + 10);
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox.on').length === 1,
+    null, { timeout: 10000 });
+  ok(true, 'a tap inside the window mode still selects the paragraph');
+
+  /* ---------- 8c. the iPhone's own selection, in the text view ---------- */
+  console.log('\n# marking text by hand in the text view');
+  await pg.click('#mText');
+  await pg.waitForSelector('#pageBox p, #pageBox .h', { timeout: 10000 });
+  await pg.evaluate(() => getSelection().removeAllRanges());
+  ok(await pg.locator('#selBtn').isHidden(), 'no button until something is marked');
+  const marked = await pg.evaluate(() => {
+    const p = [...document.querySelectorAll('#pageBox p')].find(n => n.textContent.length > 80);
+    if (!p) return '';
+    const node = p.firstChild;
+    const r = document.createRange();
+    r.setStart(node, 10);
+    r.setEnd(node, Math.min(70, node.length));
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    return s.toString();
+  });
+  ok(marked.length > 20, 'marked a phrase: ' + JSON.stringify(marked.slice(0, 50)));
+  await pg.waitForSelector('#selBtn:not(.hide)', { timeout: 10000 });
+  ok(true, 'the translate-selection button appears');
+  await pg.click('#doSel');
+  await pg.waitForFunction(() => /TRANSLATED BY THE TEST/.test(document.getElementById('trBox').innerText),
+    null, { timeout: 20000 });
+  const src2 = await pg.locator('#trBox .src').innerText();
+  ok(src2.replace(/\s+/g, ' ').indexOf(marked.replace(/\s+/g, ' ').trim().slice(0, 30)) >= 0,
+    'and it translated exactly what was marked');
+  await pg.screenshot({ path: path.join(SHOT, '7-native-selection.png'), fullPage: true });
+
+  /* leave the reader as the next section expects to find it */
+  await pg.click('#mPage');
+  await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
+
   /* ---------- 9. paging ---------- */
   console.log('\n# paging');
   await pg.click('nav button[data-v="vLib"]');
@@ -220,8 +335,8 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   await ctx.setOffline(true);
   await pg.reload({ waitUntil: 'load' });
   await pg.waitForSelector('#libList .book', { timeout: 20000 });
-  ok((await pg.locator('#libList .book').count()) === 3, 'the shelf is there with no signal');
-  await pg.locator('#libList .book .head').filter({ hasText: 'Qadesh' }).click();
+  ok((await pg.locator('#libList .book').count()) === 4, 'the shelf is there with no signal');
+  await pg.locator('#libList .book .head').filter({ hasText: 'two column' }).click();
   await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
   await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 40000 });
   ok(true, 'and a page still draws with no signal');
