@@ -105,6 +105,60 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok(tight.text.indexOf('Dvě armády se střetnou u brodu přes Orontes. Jeden hráč velí egyptským vozům') >= 0,
     'and a paragraph reads straight through');
 
+  /* ---------- 3c. the worked-example sheet ----------
+     What a real rulebook's example pages do, and what the user hit: the type is
+     set narrower than the page, a paragraph runs round a figure, a full-width
+     line is broken into runs by inline italics, and the map labels are printed
+     twice for an outline. See the comment on EXAMPLES in make-rulebooks.js. */
+  console.log('\n# import: narrow measure, prose round a figure, runs across the gutter');
+  await pg.setInputFiles('#pick', path.join(PDFS, 'qadesh_priklady_cz.pdf'));
+  await pg.waitForFunction(() => document.querySelectorAll('#libList .book').length === 5, null, { timeout: 60000 });
+  const ex = await pg.evaluate(async () => {
+    const d = await new Promise(r => { const q = indexedDB.open('rc.books.v2', 1); q.onsuccess = () => r(q.result); });
+    const all = await new Promise(r => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); });
+    const b = all.find(x => /příklady|priklady/i.test(x.title));
+    const grab = n => {
+      const lines = b.pages[n].lines, paras = {};
+      for (const l of lines) (paras[l.p] || (paras[l.p] = [])).push(l.t);
+      return { lines: lines.map(l => l.t), text: lines.map(l => l.t).join(' '),
+        paras: Object.keys(paras).map(k => PDFText.joinLines(paras[k])) };
+    };
+    return { a: grab(0), b: grab(1) };
+  });
+  /* the lead paragraph is one printed line per row, italics and all. Judged run
+     by run it came back as "Na tahu je Egypt. Egypt má vozy u brodu" /
+     "Kádeši, zálohu drží na" / "a pěchotu v" — three lines, in that order. */
+  ok(ex.a.lines.indexOf('Na tahu je Egypt. Egypt má vozy u brodu a pěchotu v Kádeši, zálohu drží na') >= 0
+    && ex.a.lines.indexOf('háji a na stole vyloženy dvě karty reakcí, Zteč u brodu a Noční přesun přes vádí.') >= 0,
+    'a line split by italics is put back together in print order');
+  ok(!ex.a.lines.some(l => /^(a pěchotu v$|Kádeši, zálohu|městě, pěchotu)/.test(l)),
+    'and no half of one is filed on its own');
+  ok(ex.a.paras.some(p => /^Na tahu je Egypt\..*přes vádí\.$/.test(p)),
+    'the whole lead is one paragraph, not three lines');
+  /* page 2: a justified column set narrower than the page, nothing beside it.
+     Measured against the page it sits in, every line of it "stopped short" and
+     became a paragraph of its own — nine of them, one per line. */
+  ok(ex.b.paras.length === 4,
+    'a column set narrower than the page is not a paragraph per line ('
+    + ex.b.paras.length + ' paragraphs, ' + ex.b.lines.length + ' lines)');
+  ok(ex.b.paras.some(p => /^Zteč se ohlašuje.*snadný cíl\.$/.test(p))
+    && ex.b.paras.some(p => /^Ústup se provádí.*jinak padá\.$/.test(p)),
+    'its paragraphs read straight through');
+  /* a word the publisher broke over the line end */
+  ok(ex.b.lines.indexOf('zásobo-') >= 0, 'the page keeps the hyphen it prints');
+  ok(ex.b.paras.some(p => /^Zásobování se vyhodnocuje.*vaše zásobovaná jednotka pak zůstává.*dalšího kola\.$/.test(p)),
+    'and the paragraph puts the word back together');
+  /* the measure changes where the figure ends, and the paragraph does not */
+  ok(ex.a.paras.some(p => /^karta reakce leží na stole.*sáhne na figurky u brodu\.$/.test(p)),
+    'prose running round a figure stays one paragraph past the figure');
+  /* each numbered step is its own paragraph, even with no space after the dot */
+  ok(ex.a.paras.some(p => /^1\.Egypt zahraje kartu Zteč.*svatého háje\.$/.test(p))
+    && ex.a.paras.some(p => /^2\.Chetité odkryjí/.test(p)),
+    'a numbered step with no space after the dot starts a paragraph');
+  /* an outlined map label is drawn twice, and read once */
+  ok(ex.a.lines.some(l => /^KÁDEŠ$/.test(l)) && !ex.a.text.includes('KÁDEŠKÁDEŠ'),
+    'a label printed twice for its outline is read once');
+
   /* ---------- 4. search across every rulebook, then the hit on the page ---------- */
   console.log('\n# search');
   await pg.click('nav button[data-v="vFind"]');
@@ -113,6 +167,17 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   const nHits = await pg.locator('#hits .hit').count();
   ok(nHits >= 2, 'hits in more than one book (' + nHits + ')');
   ok((await pg.locator('#hits .hit mark').count()) > 0, 'the word is marked in the snippet');
+
+  /* the index and the snippet are built from paragraphs, so a word the
+     publisher hyphenated over a line break is findable and showable */
+  console.log('\n# a word broken over a line end is still a word');
+  await pg.fill('#q', 'zásobovaná');
+  await pg.waitForTimeout(700);          /* the box debounces; the old hits linger */
+  await pg.waitForSelector('#hits .hit', { timeout: 15000 });
+  const hyp = await pg.locator('#hits .hit').first().innerText();
+  ok(/příklady|priklady/i.test(hyp), 'the page with "zásobo-/vaná" is found');
+  ok(/zásobovaná/.test(hyp) && !/zásobo- vaná/.test(hyp),
+    'and the snippet shows it whole: ' + JSON.stringify(hyp.replace(/\n/g, ' · ').slice(0, 90)));
 
   console.log('\n# search without diacritics finds the word with them');
   await pg.fill('#q', 'pousti');
@@ -158,6 +223,12 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
     });
     return best;
   });
+  /* bring it into the middle of the screen first. The biggest paragraph can be
+     the last one on the page, and the bottom bar is fixed over it — a tap there
+     hits the bar, exactly as it would on the phone before you scroll. */
+  await pg.evaluate(i => document.querySelector('#ovl .pbox[data-p="' + i + '"]')
+    .scrollIntoView({ block: 'center' }), bodyIdx);
+  await pg.waitForTimeout(150);
   await pg.locator('#ovl .pbox[data-p="' + bodyIdx + '"]').click({ force: true });
   await pg.waitForSelector('#trBox .tr', { timeout: 15000 });
   await pg.waitForFunction(() => /TRANSLATED BY THE TEST/.test(document.getElementById('trBox').innerText), null, { timeout: 20000 });
@@ -166,6 +237,26 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   const src = await pg.locator('#trBox .src').innerText();
   ok(src.length > 60, 'the original stays on screen: ' + JSON.stringify(src.slice(0, 50)));
   await pg.screenshot({ path: path.join(SHOT, '2-translation.png'), fullPage: true });
+
+  /* a fingertip is wider than the gap between two paragraphs, and the boxes
+     overlap wherever a table or a caption sits inside a block — so the tap is
+     resolved against every box at once, nearest and most specific wins */
+  const aim = await pg.evaluate(i => {
+    const n = document.querySelector('#ovl .pbox[data-p="' + i + '"]');
+    n.scrollIntoView({ block: 'center' });
+    const s = document.getElementById('sheet').getBoundingClientRect();
+    const r = n.getBoundingClientRect();
+    return { x: r.left - s.left + r.width / 2, y: r.top - s.top - 4 };
+  }, bodyIdx);
+  const sheetBox = await pg.locator('#sheet').boundingBox();
+  /* drop the current selection first, so landing on one is the thing proved */
+  await pg.evaluate(() => { if (selPara >= 0) pickPara(selPara); });
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox.on').length === 0,
+    null, { timeout: 10000 });
+  await pg.mouse.click(sheetBox.x + aim.x, sheetBox.y + aim.y);
+  await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox.on').length === 1,
+    null, { timeout: 10000 });
+  ok(true, 'a tap in the gap above a paragraph still lands on one');
 
   /* ---------- 7. zoom ---------- */
   console.log('\n# zoom');
@@ -335,7 +426,7 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   await ctx.setOffline(true);
   await pg.reload({ waitUntil: 'load' });
   await pg.waitForSelector('#libList .book', { timeout: 20000 });
-  ok((await pg.locator('#libList .book').count()) === 4, 'the shelf is there with no signal');
+  ok((await pg.locator('#libList .book').count()) === 5, 'the shelf is there with no signal');
   await pg.locator('#libList .book .head').filter({ hasText: 'two column' }).click();
   await pg.waitForSelector('#stage:not(.hide)', { timeout: 20000 });
   await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 40000 });

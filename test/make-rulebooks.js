@@ -26,6 +26,23 @@ th { background:#eee; font-family: Helvetica, Arial, sans-serif }
 h1.full, h2.full { column-span: all }
 .banner { column-span: all; background:#ddd; border:1px solid #888; padding:4pt 6pt;
           margin:8pt 0; font-family: Helvetica, Arial, sans-serif; font-size:11pt }
+
+/* the worked-example sheet: type set narrower than the page, prose round a
+   figure, steps beside a card, and a map whose labels are printed twice */
+.measure { width: 68%; }
+.lead { margin-bottom: 10pt }
+.figwrap::after { content:''; display:block; clear:both }
+.fig { float:right; width: 34%; height: 26mm; margin: 0 0 4pt 5mm;
+       border:1px solid #888; background:#eee; font-size:8pt; text-align:center;
+       padding-top: 11mm; box-sizing:border-box }
+.exrow { display:flex; gap: 7mm; margin: 10pt 0 }
+.exsteps { width: 58% }
+.excard { width: 35%; border:1px solid #888; padding: 4pt; font-size: 8pt }
+.cardname { font-family: Helvetica, Arial, sans-serif; font-size: 9pt;
+            text-align:center; margin-bottom: 3pt }
+.step { margin: 0 0 6pt; text-indent: -8pt; padding-left: 8pt }
+.map { position: relative; height: 24mm; border:1px solid #888; margin-top: 8pt }
+.lbl { position:absolute; font-family: Helvetica, Arial, sans-serif; font-size:7pt }
 `;
 
 const EN = `
@@ -242,6 +259,81 @@ odvolá bez výsledku.</p>
 </table>
 `;
 
+/* The worked-example sheet, which is the shape that defeated everything above.
+   Four things a publisher does and a generated rulebook never did:
+
+   — The type is set narrower than the page. A rulebook leaves a wide outer
+     margin and hangs page numbers and captions in it, so the measure is maybe
+     two thirds of the trim. Judged against the band it sits in, every line of
+     a justified column then looks like it "stopped short", and every line
+     becomes a paragraph of its own: tap one and you get a line, not the
+     paragraph around it.
+   — The prose runs round a figure, so a paragraph starts narrow and finishes
+     full width. One figure for the measure cuts that paragraph where the
+     picture ends.
+   — A full-width line is broken into runs by inline italics. One run spans the
+     gutter and the next sits inside a column, so the single printed line is
+     torn in two and the halves are filed in different places — the sentence
+     comes back scrambled, which is what tapping it returns.
+   — A label on a map is printed twice, stroke under fill, to give it an
+     outline: "KÁDEŠKÁDEŠ".  */
+const EXAMPLES = `
+<h1 class="measure">Qadesh — podrobné příklady</h1>
+<p class="measure lead">Na tahu je Egypt. Egypt má vozy u <i>brodu</i> a pěchotu
+v <i>Kádeši</i>, zálohu drží na <i>západním břehu</i> řeky Orontes. Chetité mají
+vozy ve <i>městě</i>, pěchotu v <i>posvátném háji</i> a na stole vyloženy dvě
+karty reakcí, <i>Zteč u brodu</i> a <i>Noční přesun</i> přes vádí.</p>
+<div class="figwrap measure">
+  <div class="fig">obr. 1 — brod</div>
+  <p>Egyptský hráč musí nejprve ohlásit, kterou kartu rozkazu hraje, a teprve
+  potom smí pohnout vozy. Pokud ohlásí pohyb a chetitský hráč odkryje kartu
+  reakce, pohyb se přesto provede, ale boj se v tomto kole nevyhodnocuje. Tohle
+  pořadí je důležité a hráči na ně často zapomínají, protože karta reakce leží
+  na stole celé kolo a nic nenasvědčuje tomu, že se chystá. Egyptský hráč proto
+  ohlašuje rozkaz nahlas a čeká, zda soupeř zareaguje, a teprve potom sáhne na
+  figurky u brodu.</p>
+</div>
+<div class="exrow measure">
+  <div class="exsteps">
+    <p class="step">1.Egypt zahraje kartu <i>Zteč</i> a chce vést boj u brodu
+    přes Orontes, kde stojí chetitská pěchota ze svatého háje.</p>
+    <p class="step">2.Chetité odkryjí kartu reakce <i>Zteč u brodu</i>, a zabrání
+    tak odstranění své pěchoty. Útok je zmařen a karta se odkládá na balíček.</p>
+  </div>
+  <div class="excard">
+    <div class="cardname">Zteč u brodu</div>
+    <div class="cardtext">Použij, když má být odstraněna tvá pěchota u brodu.
+    Tuto pěchotu nelze v tomto kole odstranit.</div>
+  </div>
+</div>
+<div class="map measure">
+  <span class="lbl" style="left:4mm;top:4mm">KÁDEŠ</span>
+  <span class="lbl" style="left:4mm;top:4mm">KÁDEŠ</span>
+  <span class="lbl" style="left:38mm;top:15mm">ORONTES</span>
+  <span class="lbl" style="left:38mm;top:15mm">ORONTES</span>
+</div>
+<div class="measure page-break">
+<h2>Zteče a ústupy</h2>
+<p>Zteč se ohlašuje před pohybem a vyhodnocuje se po něm. Ohlášenou zteč nelze
+vzít zpět ani tehdy, když soupeř odkryje kartu reakce, a vozy, které se do zteče
+zapojily, se v témž kole už nepohnou. Hráči si na to zvykají pomalu, protože
+v prvním kole se zteč skoro vždy vyplatí a teprve později se ukáže, že vozy
+stojící v otevřeném terénu jsou snadný cíl.</p>
+<p>Ústup se provádí vždy o jedno pole, a to směrem od útočníka. Pokud takové
+pole neexistuje, nebo je obsazené nepřátelskou jednotkou, ustupující jednotka se
+místo toho odstraní z plánu. Pěchota u brodu ustupuje přes řeku jen tehdy, má-li
+na druhém břehu vlastní jednotku; jinak padá.</p>
+<!-- a word broken over the line end, which is what a justified rulebook does on
+     nearly every paragraph. The break is forced so the fixture is deterministic;
+     what lands in the PDF is a line ending in a hyphen and a line carrying the
+     word on, exactly as the publisher's file has it. -->
+<p>Zásobování se vyhodnocuje od domovského území k nejvzdálenější jednotce.
+Řetězec přerušuje jen nepřátelská armáda, a to i tehdy, stojí-li na poli sama;
+vaše zásobo-<br>vaná jednotka pak zůstává bez podpory až do začátku dalšího
+kola.</p>
+</div>
+`;
+
 /* A long one, to see what a real rulebook costs: how long the import takes,
    how big the stored record is, and how fast a page turns. */
 function BIG() {
@@ -263,7 +355,7 @@ function BIG() {
   const pg = await b.newPage();
   const files = [['caravans_rules_en.pdf', EN], ['karavany_pravidla_cz.pdf', CS],
     ['qadesh_two_column_en.pdf', TWO], ['qadesh_uzka_mezera_cz.pdf', TIGHT],
-    ['velka_pravidla_cz.pdf', BIG()]];
+    ['qadesh_priklady_cz.pdf', EXAMPLES], ['velka_pravidla_cz.pdf', BIG()]];
   for (const [name, body] of files) {
     await pg.setContent(`<!doctype html><meta charset="utf-8"><style>${base}</style><body>${body}</body>`);
     await pg.emulateMedia({ media: 'print' });

@@ -24,7 +24,7 @@ decision was to build everything that works without one first.
 | **The hit is marked where it is printed** | Open a result and the word is highlighted **on the page itself**, in place. |
 | **Jump to the part you need** | Every rulebook has Setup, Turn, End of game, Scoring. The app finds those headings and puts them on one row of chips. |
 | **Read it in the other language** | Three ways to say what to translate, and the translation appears below the page with the original above it. |
-| **Tap a paragraph** | The quick one. Works when the app has guessed the paragraph right, which on an ordinary page it does. |
+| **Tap a paragraph** | The quick one. The tap is resolved against every paragraph on the page at once — the smallest box your finger is in, or the nearest one within about five millimetres, because the gap between two paragraphs is narrower than a fingertip. |
 | **Draw a window over the page** | **Vybrat** → drag a box over exactly the part you mean — half a sentence, one cell of a table, three paragraphs down one column. Whatever is printed inside it gets translated, in reading order. No guessing involved. |
 | **Mark it with your finger** | In the text view the text is real text, so the iPhone's own selection handles work; mark a phrase and **Přeložit výběr** appears. |
 | **A text-only view** | The same page as plain, reflowed text, in reading order, for a small screen or a heavy page. |
@@ -78,6 +78,16 @@ Czech letters come back. Reading order is not — that part is
 [`rules/pdftext.js`](rules/pdftext.js): find the gutters, build lines inside each
 column, read the columns left to right, and group lines into paragraphs by the
 page's own leading.
+
+Four things a publisher does that cost real work to get right, each found on a
+real rulebook rather than guessed at:
+
+| What is on the page | What it did before |
+|---|---|
+| A line broken into runs by inline italics, one run spanning the gutter | The line was torn in two and the halves filed in different places: "Spojené státy americké mají loďstvo ve Východním Pacifiku (" / "A) a armádu v Západních" / "spojených státech (B". Now a band is decided for the whole printed line, never run by run. |
+| Type set narrower than the page | Measured against the page, every line of a justified column had "stopped short", so every line became its own paragraph. Tapping gave you a line. Now a column is measured by the longest line printed near it. |
+| Prose running round a figure, so the measure changes part way down | The paragraph was cut where the picture ends. |
+| A word hyphenated over the line end | "odstraň- te" — not a word, so it would not translate and could not be found. The page still shows the hyphen it prints; the paragraph, the search index and the snippets put the word back together. |
 
 > A rulebook from the previous version cannot be carried over: the only thing
 > stored then was the broken text, and there is no PDF beside it to redraw from.
