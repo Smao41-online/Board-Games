@@ -72,13 +72,21 @@ input::placeholder{color:#5c6672}
 .hit mark{background:rgba(210,153,34,.35);color:#fff;border-radius:3px;padding:0 2px}
 
 /* ---- the rendered page ---- */
-.rbar{display:flex;gap:6px;align-items:center;margin:0 0 9px}
+.rbar{display:flex;gap:6px;align-items:center;margin:0 0 9px;flex-wrap:wrap}
 .rbar .grow{flex:1}
 #stage{overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;
   border:1px solid var(--line);border-radius:12px;position:relative;min-height:120px}
 #sheet{position:relative;margin:0 auto}
 #cv{display:block}
 #ovl{position:absolute;top:0;left:0;right:0;bottom:0}
+/* While a window is being drawn the overlay has to own the touch, or the page
+   scrolls under the finger instead of a rectangle appearing. That is why
+   picking is a mode you turn on rather than a gesture: a drag cannot mean
+   both "scroll" and "select". */
+#ovl.pick{touch-action:none;background:rgba(88,166,255,.07)}
+#ovl.pick .pbox{pointer-events:none}
+#mq{position:absolute;border:2px dashed var(--accent2);border-radius:4px;
+  background:rgba(88,166,255,.2);pointer-events:none}
 .pbox{position:absolute;border-radius:3px}
 .pbox.on{background:rgba(88,166,255,.26);box-shadow:0 0 0 2px rgba(88,166,255,.55)}
 .hbox{position:absolute;background:rgba(210,153,34,.45);border-radius:2px;
@@ -118,6 +126,9 @@ nav button.on{color:var(--accent)}
   border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;
   vertical-align:-2px;margin-right:7px}
 @keyframes sp{to{transform:rotate(360deg)}}
+#selBtn{position:fixed;left:12px;right:12px;bottom:calc(72px + var(--safe));z-index:55;
+  display:flex;justify-content:center;pointer-events:none}
+#selBtn .btn{pointer-events:auto;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(74px + var(--safe));z-index:60;
   background:#1f2733;border:1px solid var(--line);border-radius:12px;padding:12px 14px;
   font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transform:translateY(10px);
@@ -165,7 +176,8 @@ nav button.on{color:var(--accent)}
     <div id="readHead"></div>
     <div id="jump" style="margin:2px 0 12px"></div>
     <div class="rbar hide" id="rbar"></div>
-    <div id="stage" class="hide"><div id="sheet"><canvas id="cv"></canvas><div id="ovl"></div></div></div>
+    <div id="stage" class="hide"><div id="sheet"><canvas id="cv"></canvas>
+      <div id="ovl"></div><div id="mq" class="hide"></div></div></div>
     <div id="readMsg"></div>
     <div class="pg" id="pageBox"></div>
     <div id="trBox"></div>
@@ -195,6 +207,7 @@ nav button.on{color:var(--accent)}
   <button data-v="vSet"><span class="i">ⓘ</span><span data-t="navSet">O aplikaci</span></button>
 </nav>
 
+<div id="selBtn" class="hide"></div>
 <div id="toast"></div>
 
 <script src="./pdftext.js"></script>
@@ -244,8 +257,15 @@ const T={
   hits:n=>n===1?'1 místo v pravidlech':(n<5?n+' místa v pravidlech':n+' míst v pravidlech'),
   translating:'Překládám…',
   viewPage:'Stránka', viewText:'Text', fitW:'Na šířku',
-  tapHint:'Klepni na odstavec a pod stránkou se objeví překlad.',
-  tapHintText:'Klepni na odstavec a objeví se překlad.',
+  tapHint:'Klepni na odstavec a pod stránkou se objeví překlad. Na přesný '+
+    'výběr použij <b>Vybrat</b>.',
+  tapHintText:'Klepni na odstavec a objeví se překlad. Nebo text podrž '+
+    'prstem, označ ho a dej Přeložit výběr.',
+  pick:'Vybrat', pickOff:'Hotovo',
+  pickHint:'Táhni prstem přes tu část stránky, kterou chceš přeložit. '+
+    'Stránka se zatím neposouvá.',
+  pickEmpty:'V tom obdélníku žádný text není.',
+  trSel:'Přeložit výběr', clearSel:'Zrušit výběr',
   noText:'V tomhle PDF není žádný text — nejspíš je to sken nebo fotka. '+
     'Stránky se zobrazí, ale hledat v nich nejde. Text z obrázku umí přečíst '+
     'iPhone sám: podrž prst na obrázku a dej Kopírovat text.',
@@ -306,8 +326,15 @@ const T={
   hits:n=>n===1?'1 place in the rules':n+' places in the rules',
   translating:'Translating…',
   viewPage:'Page', viewText:'Text', fitW:'Fit width',
-  tapHint:'Tap a paragraph and its translation appears under the page.',
-  tapHintText:'Tap a paragraph for its translation.',
+  tapHint:'Tap a paragraph and its translation appears under the page. For an '+
+    'exact piece, use <b>Select</b>.',
+  tapHintText:'Tap a paragraph for its translation. Or press and hold the '+
+    'text, mark it, and tap Translate selection.',
+  pick:'Select', pickOff:'Done',
+  pickHint:'Drag across the part of the page you want translated. The page '+
+    'will not scroll while you do.',
+  pickEmpty:'No text inside that box.',
+  trSel:'Translate selection', clearSel:'Clear',
   noText:'This PDF has no text layer — it is a scan or a photo. The pages will '+
     'show, but nothing in them can be searched. An iPhone can read text off a '+
     'picture itself: press and hold the image, then Copy Text.',
@@ -746,6 +773,9 @@ let cur=null, curPage=1, mark='';
 let mode=localStorage.getItem('rc.mode.v1')==='text'?'text':'page';
 let zoom=1;
 let doc=null, docId='', rTask=null, renderSeq=0, paras=[], selPara=-1;
+/* what the page currently on screen is made of, in PDF units, plus the factor
+   that turns those into the CSS pixels the overlay is positioned in */
+let pageLines=[], cssScale=1, picking=false, mqShown=false;
 
 function closeDoc(){
   if(rTask){try{rTask.cancel();}catch(e){}rTask=null;}
@@ -760,7 +790,8 @@ async function openBook(id,page,hl){
   cur=rec;
   curPage=Math.min(Math.max(1,page||1),cur.pages.length);
   mark=hl||'';
-  zoom=1; selPara=-1;
+  zoom=1; selPara=-1; pageLines=[]; setPick(false,true); clearBox();
+  $('selBtn').classList.add('hide');
   if(!cur.pdf)mode='text';
   buildRead(); showView('vRead');
 }
@@ -791,7 +822,8 @@ function buildRead(){
     .map(h=>`<span class="badge" data-j="${h.page}">${esc(names[h.kind]||h.kind)} · ${h.page}</span>`).join('');
   $('jump').innerHTML=chips;
   $('jump').querySelectorAll('[data-j]').forEach(n=>n.onclick=()=>{
-    curPage=+n.dataset.j; selPara=-1; paintPage();
+    curPage=+n.dataset.j; selPara=-1; pageLines=[];
+    clearBox(); paintPage();
   });
   paintPage();
 }
@@ -806,12 +838,16 @@ function paintBar(){
      </div>
      <span class="grow"></span>`+
     (mode==='page'&&hasPdf
-      ? `<button class="btn sm" id="zOut">−</button>
+      ? `<button class="btn sm ${picking?'primary':''}" id="bPick">▣ ${picking?t('pickOff'):t('pick')}</button>
+         ${mqShown?`<button class="btn sm" id="bClear">✕</button>`:''}
+         <button class="btn sm" id="zOut">−</button>
          <button class="btn sm" id="zFit">${Math.round(zoom*100)}%</button>
          <button class="btn sm" id="zIn">+</button>` : '');
   $('mPage').onclick=()=>{if(!hasPdf)return;setMode('page');};
   $('mText').onclick=()=>setMode('text');
   if(mode==='page'&&hasPdf){
+    $('bPick').onclick=()=>setPick(!picking);
+    if(mqShown)$('bClear').onclick=()=>{clearBox();paintBar();};
     $('zOut').onclick=()=>setZoom(zoom/1.4);
     $('zIn').onclick=()=>setZoom(zoom*1.4);
     $('zFit').onclick=()=>setZoom(1);
@@ -819,7 +855,7 @@ function paintBar(){
 }
 function setMode(m){
   mode=m; localStorage.setItem('rc.mode.v1',m);
-  selPara=-1; $('trBox').innerHTML='';
+  selPara=-1; $('trBox').innerHTML=''; setPick(false,true);
   paintPage();
 }
 function setZoom(z){
@@ -834,8 +870,13 @@ function paintPage(){
     `<button class="btn" id="pPrev"${curPage<=1?' disabled':''}>←</button>`+
     `<span class="mid">${t('pageOf')(curPage,cur.pages.length)}</span>`+
     `<button class="btn" id="pNext"${curPage>=cur.pages.length?' disabled':''}>→</button>`;
-  $('pPrev').onclick=()=>{if(curPage>1){curPage--;selPara=-1;$('trBox').innerHTML='';paintPage();scrollTo(0,0);}};
-  $('pNext').onclick=()=>{if(curPage<cur.pages.length){curPage++;selPara=-1;$('trBox').innerHTML='';paintPage();scrollTo(0,0);}};
+  const turn=to=>{
+    curPage=to; selPara=-1; pageLines=[];
+    $('trBox').innerHTML=''; clearBox();
+    paintPage(); scrollTo(0,0);
+  };
+  $('pPrev').onclick=()=>{if(curPage>1)turn(curPage-1);};
+  $('pNext').onclick=()=>{if(curPage<cur.pages.length)turn(curPage+1);};
 
   if(mode==='page'&&cur.pdf){
     $('pageBox').innerHTML='';
@@ -896,6 +937,8 @@ async function renderPage(){
     if(my!==renderSeq)return;
     const L=PDFText.layout(tc.items,base.width,base.height);
     paras=groupParas(L.lines);
+    pageLines=L.lines;
+    cssScale=css;
     const toks=mark?tokensOf(mark):[];
     let html='';
     for(let i=0;i<paras.length;i++){
@@ -908,6 +951,8 @@ async function renderPage(){
         `width:${(m.w*css).toFixed(1)}px;height:${(m.h*css).toFixed(1)}px"></div>`;
     ovl.innerHTML=html;
     ovl.querySelectorAll('[data-p]').forEach(n=>n.onclick=()=>pickPara(+n.dataset.p));
+    ovl.classList.toggle('pick',picking);
+    bindPick();
     page.cleanup();
     /* the stage grows to the page's full height, so the window is the
        scroller; only sideways, when zoomed in, does the stage scroll itself */
@@ -916,7 +961,8 @@ async function renderPage(){
       const first=ovl.querySelector('.hbox');
       if(first)setTimeout(()=>first.scrollIntoView({block:'center'}),80);
     }
-    $('readMsg').innerHTML=`<div class="note" style="margin:8px 0 0">${t('tapHint')}</div>`;
+    $('readMsg').innerHTML=`<div class="note" style="margin:8px 0 0">`+
+      (picking?t('pickHint'):t('tapHint'))+`</div>`;
   }catch(err){
     if(my!==renderSeq)return;
     if(err&&(err.name==='RenderingCancelledException'))return;
@@ -926,6 +972,132 @@ async function renderPage(){
     if(my===renderSeq)stage.classList.remove('busy');
   }
 }
+
+/* ---------- the selection window ----------
+   Tapping a paragraph asks the app to have guessed where the paragraph ends,
+   and on a dense two-column page with a figure in the middle that guess is
+   sometimes wrong — so this is the way to say it exactly: turn on Vybrat,
+   drag a box over the part you want, and whatever is printed inside it gets
+   translated, in reading order, whether that is half a sentence, one cell of
+   a table or three paragraphs down one column.
+
+   It is a mode and not a plain drag because on a phone a drag already means
+   "scroll the page", and a gesture cannot honestly mean both. The mode turns
+   itself off again as soon as a box has been drawn. */
+function clearBox(){
+  mqShown=false;
+  $('mq').classList.add('hide');
+}
+function setPick(on,quiet){
+  picking=!!on;
+  const ovl=$('ovl');
+  if(ovl)ovl.classList.toggle('pick',picking);
+  if(picking)clearBox();
+  if(!quiet){
+    paintBar();
+    $('readMsg').innerHTML=`<div class="note" style="margin:8px 0 0">`+
+      (picking?t('pickHint'):t('tapHint'))+`</div>`;
+  }
+}
+
+let mqFrom=null;
+function mqRect(e){
+  const r=$('sheet').getBoundingClientRect();
+  return {x:e.clientX-r.left,y:e.clientY-r.top};
+}
+function mqDraw(a,b){
+  const box=$('mq');
+  box.classList.remove('hide');
+  box.style.left=Math.min(a.x,b.x)+'px';
+  box.style.top=Math.min(a.y,b.y)+'px';
+  box.style.width=Math.abs(a.x-b.x)+'px';
+  box.style.height=Math.abs(a.y-b.y)+'px';
+}
+function bindPick(){
+  const ovl=$('ovl');
+  ovl.onpointerdown=e=>{
+    if(!picking)return;
+    e.preventDefault();
+    mqFrom=mqRect(e);
+    mqDraw(mqFrom,mqFrom);
+    try{ ovl.setPointerCapture(e.pointerId); }catch(err){}
+  };
+  ovl.onpointermove=e=>{
+    if(!picking||!mqFrom)return;
+    e.preventDefault();
+    mqDraw(mqFrom,mqRect(e));
+  };
+  ovl.onpointerup=e=>{
+    if(!picking||!mqFrom)return;
+    e.preventDefault();
+    const to=mqRect(e), from=mqFrom;
+    mqFrom=null;
+    try{ ovl.releasePointerCapture(e.pointerId); }catch(err){}
+    takeBox(from,to);
+  };
+  ovl.onpointercancel=()=>{ mqFrom=null; };
+}
+
+/* everything printed inside the window, in reading order */
+function takeBox(a,b){
+  const r={x0:Math.min(a.x,b.x)/cssScale, x1:Math.max(a.x,b.x)/cssScale,
+           y0:Math.min(a.y,b.y)/cssScale, y1:Math.max(a.y,b.y)/cssScale};
+  if((r.x1-r.x0)<6||(r.y1-r.y0)<6){      /* a tap, not a drag */
+    setPick(false);
+    const hit=paras.findIndex(g=>r.x0>=g.box.x&&r.x0<=g.box.x+g.box.w&&
+                                 r.y0>=g.box.y&&r.y0<=g.box.y+g.box.h);
+    if(hit>=0)pickPara(hit);
+    return;
+  }
+  const picked=[];
+  for(const l of pageLines){
+    const ox=Math.min(l.x+l.w,r.x1)-Math.max(l.x,r.x0);
+    const oy=Math.min(l.y+l.h,r.y1)-Math.max(l.y,r.y0);
+    if(ox<=0||oy<=0)continue;
+    const area=(l.w*l.h)||1;
+    if(ox*oy/area>=0.35)picked.push(l.t);
+  }
+  setPick(false,true);
+  mqShown=true;
+  paintBar();
+  $('mq').classList.remove('hide');
+  document.querySelectorAll('.pbox.on').forEach(n=>n.classList.remove('on'));
+  selPara=-1;
+  const text=picked.join(' ').replace(/\s{2,}/g,' ').trim();
+  if(!text){
+    $('readMsg').innerHTML=`<div class="warn" style="margin:8px 0 0">${t('pickEmpty')}</div>`;
+    return;
+  }
+  $('readMsg').innerHTML=`<div class="note" style="margin:8px 0 0">${t('tapHint')}</div>`;
+  showTranslation(text);
+}
+
+/* ---------- a native selection in the text view ----------
+   The text view is real text, so iOS already gives it handles, a magnifier
+   and a loupe — far more precise than anything drawn here. All that is
+   missing is somewhere to send it. */
+function selText(){
+  const s=document.getSelection();
+  if(!s||!s.rangeCount||s.isCollapsed)return '';
+  const node=s.getRangeAt(0).commonAncestorContainer;
+  if(!$('pageBox').contains(node.nodeType===1?node:node.parentNode))return '';
+  return s.toString().replace(/\s{2,}/g,' ').trim();
+}
+function paintSelBtn(){
+  const txt=(mode==='text'&&cur)?selText():'';
+  const box=$('selBtn');
+  box.classList.toggle('hide',txt.length<2);
+  if(txt.length<2)return;
+  box.innerHTML=`<button class="btn primary" id="doSel">${t('trSel')}</button>`;
+  $('doSel').onclick=()=>{
+    box.classList.add('hide');
+    showTranslation(txt);
+  };
+}
+document.addEventListener('selectionchange',()=>{
+  clearTimeout(paintSelBtn.t);
+  paintSelBtn.t=setTimeout(paintSelBtn,180);
+});
 
 /* lines → paragraphs, and the box that holds each one */
 function groupParas(lines){
@@ -1004,24 +1176,37 @@ function pickPara(i){
     return;
   }
   selPara=i;
+  clearBox();
   document.querySelectorAll('.pbox').forEach(n=>n.classList.toggle('on',+n.dataset.p===i));
   document.querySelectorAll('.pg [data-p]').forEach(n=>n.classList.toggle('sel',+n.dataset.p===i));
+  showTranslation(g.text);
+}
+
+/* Whatever was picked — a paragraph, a window drawn on the page, a phrase
+   marked with the iPhone's own handles — ends up here. The rulebook itself is
+   never touched: the translation goes below it, with the original above it,
+   because these services are approximate and the reader has to be able to
+   check them against the page. */
+let trSeq=0;
+function showTranslation(text){
+  const my=++trSeq;
   const box=$('trBox');
+  const from=cur.lang==='cs'?'cs':'en', to=cur.lang==='cs'?'en':'cs';
+  const src=`<div class="src">${esc(text)}</div>`;
   box.innerHTML=`<div class="tr"><div class="lbl">${t('translating')}</div>`+
-    `<div class="src">${esc(g.text)}</div><span class="sp"></span></div>`;
-  /* on a full A4 page the panel is a long way below the paragraph that was
-     tapped, and a translation nobody can see has not happened */
+    src+`<span class="sp"></span></div>`;
+  /* on a full A4 page the panel is a long way below what was tapped, and a
+     translation nobody can see has not happened */
   setTimeout(()=>{const n=box.firstChild;if(n&&n.scrollIntoView)
     n.scrollIntoView({block:'nearest',behavior:'smooth'});},60);
-  const from=cur.lang==='cs'?'cs':'en', to=cur.lang==='cs'?'en':'cs';
-  translate(g.text,from,to).then(r=>{
-    if(selPara!==i)return;
+  translate(text,from,to).then(r=>{
+    if(my!==trSeq)return;
     box.innerHTML=`<div class="tr"><div class="lbl">${esc(r.via)} · ${to.toUpperCase()}</div>`+
-      `<div class="src">${esc(g.text)}</div>${esc(r.text)}</div>`;
+      src+esc(r.text)+`</div>`;
   }).catch(e=>{
-    if(selPara!==i)return;
+    if(my!==trSeq)return;
     box.innerHTML=`<div class="tr"><div class="lbl">—</div>`+
-      `<div class="src">${esc(g.text)}</div>${esc(e.message||'offline')}</div>`;
+      src+esc(e.message||'offline')+`</div>`;
   });
 }
 

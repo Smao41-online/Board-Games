@@ -39,17 +39,40 @@
      A gutter is a vertical strip the text never enters. Looking at x alone is
      not enough: the space between two paragraphs on a single-column page is
      empty over its whole width too. So each strip is scored by how many bands
-     of the page's height it is empty in — a real gutter is empty nearly all
-     the way down, a paragraph break is not. */
-  const NB = 160, NR = 30;
+     of the page's height it is empty in.
+
+     Projecting the whole page's whitespace down one axis is the textbook way
+     and it is not good enough for a rulebook. A real one sets its columns
+     4 mm apart, not 11, and drops full-width banners, tables and captions
+     across them — so the strip between the columns is interrupted several
+     times on the way down, the projection says "occupied", and the two
+     columns get read as one line each: "Přehled hry Egyptský hráč umístí…",
+     the left column's heading welded to the right column's text.
+
+     Two changes make the projection survive a real page. First, ignore the
+     items that are wide enough to span the columns: a banner, a full-width
+     heading, a table that runs the width of the page. They are exactly the
+     things that cross the gutter, and counting them is what hides it. Second,
+     allow a gutter to be dirty — empty in most bands, not all of them — since
+     a wide table cell or a stray caption will still land in it.
+
+     What stops this from inventing columns on a single-column page is the
+     share-of-text check in columns() below: a strip between a bullet and its
+     text, or between two cells of a table, splits the page into one band with
+     all the words in it and one with almost none, and that cut is thrown
+     away. */
+  const NB = 320, NR = 60;
 
   function gutters(bx, pw, ph) {
     if (bx.length < 12 || !(pw > 0) || !(ph > 0)) return [];
     const bw = pw / NB, rh = ph / NR;
+    const narrow = bx.filter(b => b.w < pw * 0.55);
+    if (narrow.length < 8) return [];
+
     const cover = [];
     for (let i = 0; i < NB; i++) cover.push(new Set());
     const rows = new Set();
-    for (const b of bx) {
+    for (const b of narrow) {
       const r = Math.min(NR - 1, Math.max(0, Math.floor((ph - b.y) / rh)));
       rows.add(r);
       const a = Math.max(0, Math.floor(b.x / bw));
@@ -57,10 +80,10 @@
       for (let i = a; i <= z; i++) cover[i].add(r);
     }
     const live = rows.size || 1;
-    const lim = Math.floor(live * 0.06);
+    const lim = Math.floor(live * 0.2);
     const empty = cover.map(c => c.size <= lim);
 
-    const minW = Math.max(2, Math.round(NB * 0.028));
+    const minW = Math.max(2, Math.round(NB * 0.010));
     const out = [];
     let i = 0;
     while (i < NB) {
