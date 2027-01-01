@@ -104,6 +104,29 @@ columns of labels, and the useful thing is to be told which page to use
 **Vybrat** on, not to have the book turned away. The flag stays on the shelf
 beside the book, so it is still there a week later.
 
+## Teaching the game
+
+Everything above works with no account and no key. **Naučit / Teach me** is the
+one thing that does not: it reads the whole rulebook and writes out what the
+game is, how to set it up, what you do on your turn, how it ends, and the rules
+beginners get wrong — for someone who has never played a modern board game.
+
+It runs **only when you press the button**. Never on import, never on opening a
+book. One summary is one reading of the rulebook; afterwards it lives in the
+phone and opens offline.
+
+Every sentence carries the page it came from, and the page is a tap away. That
+is not decoration. Before the card is shown, the app checks each page against
+its own reading of the book and marks any reference it cannot back, so an
+invented rule shows up as `neověřeno` instead of reading like the others. Be
+clear on what the check proves: the words are on that page — not that the rule
+is. Where the summary is in the other language from the rulebook, only figures
+and names survive translation, so the check uses those and says so.
+
+The key is never in this page, because this page is public. A Cloudflare Worker
+holds it; the phone stores only the Worker's address. Deploying it is
+`npm install` and two commands — see `rules/worker/README.md`.
+
 > A rulebook from the previous version cannot be carried over: the only thing
 > stored then was the broken text, and there is no PDF beside it to redraw from.
 > The app says so once and offers to clear the old library.

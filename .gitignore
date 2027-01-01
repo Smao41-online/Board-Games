@@ -1,2 +1,5 @@
 test/pdfs/
 test/shots/
+rules/worker/node_modules/
+rules/worker/package-lock.json
+rules/worker/.wrangler/

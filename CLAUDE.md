@@ -12,9 +12,12 @@ other apps, and nothing from them belongs here.
 
 **Read `README.md` first.** The keyless half is built and working: load a PDF,
 read the real page, search every rulebook, jump to a section, translate a
-paragraph, hand the question to BGG, in Czech or English. The answering half
-(explain in its own words, write an example) is not built, by decision — it
-needs a model key.
+paragraph, hand the question to BGG, in Czech or English. The **teaching**
+half is built too and is the one part that needs a model: **Naučit / Teach me**
+writes the setup and the play out of the rulebook for a beginner, on a tap,
+with every claim carrying the page it came from. The key lives in a Cloudflare
+Worker (`rules/worker/`), never in the page. Answering a typed question in the
+app's own words is still not built.
 
 ## The sibling apps, for context
 
@@ -31,6 +34,7 @@ needs a model key.
 | `rules/index.html` | **the whole app** — library, search, the drawn page and its tap/highlight overlay, the text view, translation, both languages. Everything inline. |
 | `rules/pdftext.js` | PDF.js text items → gutters, columns, lines in reading order, paragraphs; plus the word index, the language guess, the section headings and `audit()`, the import check. Takes the plain objects `getTextContent()` returns and nothing else, so it runs in node (`module.exports`) and is tested there. |
 | `rules/vendor/` | PDF.js 3.11.174 legacy, vendored: `pdf.min.js`, `pdf.worker.min.js`, `standard_fonts/`. Do not upgrade without reading invariant 6. |
+| `rules/worker/` | **the only thing that needs a key**: a Cloudflare Worker holding the Anthropic key and the teaching prompt, copied from `storyteller/worker/`. Not published — the deploy workflow deletes it. `README.md` there is the deploy. |
 | `rules/sw.js` | offline shell, PDF.js included. Never caches a translation. The standard fonts are cached on demand, not on install. |
 
 ## Decided, and why
@@ -55,10 +59,27 @@ needs a model key.
   account, no API key, no sign-in. The cost: the app cannot *list* an iCloud
   folder, Apple publishes no API for it, so each rulebook is picked by hand
   once. Google Drive was the alternative and was turned down.
-- **No model, by decision.** Everything that works without a key was built
-  first. When a key arrives: a Cloudflare Worker holds it, exactly as
-  `storyteller/worker/worker.js` holds the Azure key, and the retrieval is
-  already there — the index picks the pages, those pages become the context.
+- **One model call, on a tap, and the key is in a Worker.** Everything that
+  works without a key was built first and still works without one; the
+  teaching summary is the single exception. It runs only when the button is
+  pressed — never on import, never on open — because it costs real money and
+  because the user asked for it that way. The key is held by
+  `rules/worker/worker.js`, exactly as `storyteller/worker/worker.js` holds the
+  Azure key; the phone stores only the Worker's address, in `localStorage` as
+  `rc.relay`. The prompt lives in the Worker, not in the page, so whoever finds
+  the URL can spend tokens summarising a rulebook and nothing else. The answer
+  is written once and kept on the book's record, so it is offline afterwards
+  and a second tap is a deliberate rewrite.
+- **The summary cites, and the citation is checked.** Invariant 2 says cite or
+  disclaim, and a page number nobody verifies is not a citation. The Worker's
+  schema makes `page` required on every claim; `teachChecker()` in the app then
+  asks its own reading of the book whether that page really carries those
+  words, and labels what it cannot back. Be exact about what that proves: it
+  proves the words are on the page, **not** that the rule is — the UI says so
+  in those terms and must keep saying so. Where the summary is in the other
+  language from the rulebook only figures and names survive, so the check falls
+  back to those and reports "unchecked" rather than flagging a translation it
+  cannot read.
 - **The PDF is never modified, and there is no correction pass.** Everything
   the reader knows about a publisher's typesetting — the trimmed page, lines
   decided whole rather than run by run, the measured column, healed hyphens —
@@ -188,12 +209,24 @@ needs a model key.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 114 assertions.
+  the repo and runs both suites. 133 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with
   `GlobalWorkerOptions.workerSrc` pointed at the vendored worker gives a fast
   loop for the column and paragraph logic, with no browser.
+- The teaching relay is mocked with `ctx.route`, never called for real: the
+  suite must stay free to run. What the mock's answer is built from matters —
+  the claims that should pass are honest paraphrases of the fixture's own
+  page 1, and the planted ones (a page the book has not got, a sentence whose
+  words are nowhere, a sentence only the last page carries) are what
+  `teachChecker()` has to catch. Assert the verdicts directly through
+  `pg.evaluate(() => teachChecker())` as well as through the card: the card
+  shows only that the check fired.
+- **Nothing reaches the relay without a tap.** The suite counts the calls and
+  asserts zero on opening the view, zero with no relay address set, exactly
+  one per tap, and still one after a reload. If a change makes the summary
+  write itself, that is what catches it.
 - Playwright: `executablePath:'/opt/pw-browsers/chromium'`,
   `devices['iPhone 16']` (override with `RC_DEVICE`). Serve with
   `python3 -m http.server 8755`, load

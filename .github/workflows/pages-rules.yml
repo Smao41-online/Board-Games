@@ -48,6 +48,10 @@ jobs:
           rm -rf site/rules
           cp -r src/rules site/rules
           find site/rules -iname '*.pdf' -delete     # never publish a rulebook
+          # the relay is server code, not part of the site; node_modules even
+          # less so. Neither belongs in a public folder.
+          rm -rf site/rules/worker
+          find site/rules -name node_modules -type d -prune -exec rm -rf {} +
           cd site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

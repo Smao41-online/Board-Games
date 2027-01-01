@@ -1,0 +1,7 @@
+name = "rules-coach-teach"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# ANTHROPIC_API_KEY is a secret and is NOT written here. Set it once with:
+#   npx wrangler secret put ANTHROPIC_API_KEY

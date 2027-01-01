@@ -402,6 +402,136 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   await pg.waitForFunction(() => document.querySelectorAll('#ovl .pbox').length > 0, null, { timeout: 30000 });
   ok((await pg.locator('#ovl .pbox').count()) > 0, 'the second page draws too');
 
+  /* ---------- 9b. teaching the game ----------
+     The one feature that asks a model. It must run on a tap and never on its
+     own, it must say so when it has nobody to ask, and every page it cites
+     must be checked against the app's own reading of the book before the card
+     is shown — that is invariant 2, and it is the whole point of the card. */
+  console.log('\n# teach me this game');
+  await pg.click('nav button[data-v="vLib"]');
+  await pg.locator('#libList .book .head').filter({ hasText: 'Karavany' }).click();
+  await pg.waitForSelector('#stage:not(.hide)', { timeout: 30000 });
+
+  /* a real sentence off the LAST page, so the mock can cite it as page 1 and
+     the checker has to say where it actually is */
+  const far = await pg.evaluate(() => {
+    const p = cur.pages[cur.pages.length - 1];
+    return { n: p.n, text: PDFText.joinLines(p.lines.map(l => l.t))
+      .split(/\s+/).slice(0, 14).join(' ') };
+  });
+
+  let calls = 0;
+  await ctx.route('**/teach-relay', async r => {
+    calls++;
+    const sent = JSON.parse(r.request().postData() || '{}');
+    const body = {
+      ok: true, model: 'claude-opus-5-6-test', lang: sent.lang,
+      usage: { in: 9123, cached: 0, out: 1840 },
+      teach: {
+        game: 'Karavany solné stezky', players: '2–4 hráči, 60 minut',
+        /* these are honest paraphrases of the fixture's own page 1, which is
+           what a real summary reads like — the checker must pass them */
+        goal: { text: 'Hráč vede karavanu přes poušť a prodává sůl ve městech.', page: 1 },
+        setup: [{ text: 'Položte herní plán doprostřed stolu a rozdejte destičky oáz lícem dolů.', page: 1 }],
+        flow: { text: 'Ve svém tahu provedeš přesně dvě akce a smíš provést dvakrát tutéž.', page: 1 },
+        turn: [{ text: 'Pohybem posuneš karavanu o tolik políček, kolik ti zbývá velbloudů.', page: 1 }],
+        end: { text: 'Hra končí na konci kola, ve kterém se vyčerpá pátá destička poptávky.', page: 1 },
+        watch: [
+          /* a page the rulebook does not have */
+          { text: 'Velbloud nikdy neopouští poušť.', page: 99 },
+          /* words that are on no page at all */
+          { text: 'Zmrzlina se podává jen v pondělí u majáku a stojí dvě mušle.', page: 1 },
+          /* real text, wrong page: the checker should point at the right one */
+          { text: far.text, page: 1 }
+        ],
+        jargon: [{ term: 'Karavana', text: 'Deska, na kterou nakládáš kostky soli.', page: 1 }],
+        missing: ['Pravidla neuvádějí, co se stane při remíze.']
+      }
+    };
+    await r.fulfill({ status: 200, contentType: 'application/x-ndjson',
+      body: JSON.stringify({ t: 'tick', s: 1 }) + '\n' +
+            JSON.stringify({ t: 'done', body: JSON.stringify(body) }) + '\n' });
+  });
+
+  await pg.click('nav button[data-v="vTeach"]');
+  await pg.waitForSelector('#teachGo');
+  ok(calls === 0, 'opening the view asks nobody anything');
+  await pg.click('#teachGo');
+  await pg.waitForTimeout(400);
+  ok(calls === 0, 'and with no relay set it still asks nobody');
+  ok(/relay/i.test(await pg.locator('#teachBody').innerText()),
+    'it says the relay is not set');
+
+  await pg.evaluate(() => localStorage.setItem('rc.relay', 'https://example.test/teach-relay'));
+  await pg.click('#teachGo');
+  await pg.waitForSelector('#teachBody .teach', { timeout: 20000 });
+  ok(calls === 1, 'with a relay set, one tap is exactly one call');
+
+  const taught = await pg.locator('#teachBody .teach').innerText();
+  console.log('   ' + taught.replace(/\n/g, ' | ').slice(0, 160) + '…');
+  ok(/Karavany/.test(taught), 'the card names the game');
+  ok(/Rozdejte|Položte/.test(taught), 'the setup steps are there');
+  ok(/vyčerpá pátá destička/.test(taught), 'and how the game ends');
+  ok(/remíze/.test(taught), 'and what the rulebook does not say');
+
+  /* the citations, and the check behind them */
+  const cites = await pg.locator('#teachBody .cite').count();
+  const flagged = await pg.locator('#teachBody .cite.warnx').count();
+  const footer = await pg.locator('#teachBody').innerText();
+  console.log('   ' + cites + ' page references, ' + flagged + ' flagged');
+  ok(cites >= 7, 'every claim carries the page it came from');
+  ok(!/99/.test(footer), 'a page the book does not have is dropped, not shown');
+  ok(flagged >= 1, 'the claim whose words are on no page is flagged');
+  ok(/opravdu jsou|really carry/.test(footer),
+    'the footer says how many of the cited pages really carry those words');
+
+  /* the check itself, put through each of its verdicts. The end-to-end card
+     above can only show that it fires; this shows what it decides, on text
+     taken out of the book so there is nothing to argue with. */
+  const verdicts = await pg.evaluate(n => {
+    const chk = teachChecker();
+    const words = p => PDFText.joinLines(cur.pages[p - 1].lines.map(l => l.t));
+    const first = words(1).split(/\s+/).slice(6, 20).join(' ');
+    /* a phrase made only of words the last page has and page 1 has not */
+    const onP1 = new Set(PDFText.fold(words(1)).split(/[^a-z0-9]+/));
+    const only = words(n).split(/\s+/)
+      .filter(w => w.length >= 4 && !onP1.has(PDFText.fold(w))).slice(0, 6).join(' ');
+    return {
+      right: chk(first, 1),
+      elsewhere: only.split(/\s+/).length >= 2 ? chk(only, 1) : null,
+      elsewhereText: only,
+      nowhere: chk('Zmrzlina se podává v pondělí u majáku za dvě mušle', 1),
+      nopage: chk(first, 99),
+      tooLittle: chk('ano ne', 1),
+      lastText: only.slice(0, 60)
+    };
+  }, far.n);
+  console.log('   ' + JSON.stringify(verdicts));
+  ok(verdicts.right.state === 'ok', 'text off page 1, cited as page 1: accepted');
+  ok(!verdicts.elsewhere ||
+     (verdicts.elsewhere.state === 'bad' && verdicts.elsewhere.page === far.n),
+    'text only the last page carries, cited as page 1: flagged, and sent to page ' + far.n);
+  ok(verdicts.nowhere.state === 'bad' && !verdicts.nowhere.page,
+    'text off no page at all: flagged, with nowhere to send you');
+  ok(verdicts.nopage.state === 'bad', 'a page the book does not have: flagged');
+  ok(verdicts.tooLittle.state === 'off',
+    'too little to go on: reported as unchecked, not wrongly flagged');
+
+  /* a reference is a way back into the rulebook */
+  await pg.locator('#teachBody .cite').first().click();
+  await pg.waitForSelector('#vRead.on', { timeout: 15000 });
+  ok(await pg.locator('#vRead').evaluate(n => n.classList.contains('on')),
+    'tapping a page reference opens the rulebook there');
+
+  /* written once, then it is the phone's */
+  await pg.reload({ waitUntil: 'networkidle' });
+  await pg.click('nav button[data-v="vLib"]');
+  await pg.locator('#libList .book .head').filter({ hasText: 'Karavany' }).click();
+  await pg.waitForSelector('#stage:not(.hide)', { timeout: 30000 });
+  await pg.click('nav button[data-v="vTeach"]');
+  await pg.waitForSelector('#teachBody .teach', { timeout: 15000 });
+  ok(calls === 1, 'after a reload the summary is read from the phone, not rewritten');
+
   /* ---------- 10. drop the PDF, keep the text ---------- */
   console.log('\n# drop a PDF, keep its text');
   pg.on('dialog', d => d.accept());
