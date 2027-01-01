@@ -124,8 +124,10 @@ is. Where the summary is in the other language from the rulebook, only figures
 and names survive translation, so the check uses those and says so.
 
 The key is never in this page, because this page is public. A Cloudflare Worker
-holds it; the phone stores only the Worker's address. Deploying it is
-`npm install` and two commands — see `rules/worker/README.md`.
+holds it; the phone stores only the Worker's address. Which model provider runs
+it is a setting: **Google AI Studio** by default, because a Google account is
+all it asks for, or Claude with one line changed. Deploying it is `npm install`
+and three commands — see `rules/worker/README.md`.
 
 > A rulebook from the previous version cannot be carried over: the only thing
 > stored then was the broken text, and there is no PDF beside it to redraw from.

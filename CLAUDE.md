@@ -16,7 +16,8 @@ paragraph, hand the question to BGG, in Czech or English. The **teaching**
 half is built too and is the one part that needs a model: **Naučit / Teach me**
 writes the setup and the play out of the rulebook for a beginner, on a tap,
 with every claim carrying the page it came from. The key lives in a Cloudflare
-Worker (`rules/worker/`), never in the page. Answering a typed question in the
+Worker (`rules/worker/`), never in the page, and **which provider runs it is
+a setting** — Google AI Studio by default. Answering a typed question in the
 app's own words is still not built.
 
 ## The sibling apps, for context
@@ -34,7 +35,7 @@ app's own words is still not built.
 | `rules/index.html` | **the whole app** — library, search, the drawn page and its tap/highlight overlay, the text view, translation, both languages. Everything inline. |
 | `rules/pdftext.js` | PDF.js text items → gutters, columns, lines in reading order, paragraphs; plus the word index, the language guess, the section headings and `audit()`, the import check. Takes the plain objects `getTextContent()` returns and nothing else, so it runs in node (`module.exports`) and is tested there. |
 | `rules/vendor/` | PDF.js 3.11.174 legacy, vendored: `pdf.min.js`, `pdf.worker.min.js`, `standard_fonts/`. Do not upgrade without reading invariant 6. |
-| `rules/worker/` | **the only thing that needs a key**: a Cloudflare Worker holding the Anthropic key and the teaching prompt, copied from `storyteller/worker/`. Not published — the deploy workflow deletes it. `README.md` there is the deploy. |
+| `rules/worker/` | **the only thing that needs a key**: a Cloudflare Worker holding the model key and the teaching prompt, copied from `storyteller/worker/`. `teach.js` is the prompt and the schema, provider-neutral; `providers.js` is Gemini and Claude; `worker.js` is CORS, caps, cache and the stream. Not published — the deploy workflow deletes it. `README.md` there is the deploy. |
 | `rules/sw.js` | offline shell, PDF.js included. Never caches a translation. The standard fonts are cached on demand, not on install. |
 
 ## Decided, and why
@@ -63,13 +64,30 @@ app's own words is still not built.
   works without a key was built first and still works without one; the
   teaching summary is the single exception. It runs only when the button is
   pressed — never on import, never on open — because it costs real money and
-  because the user asked for it that way. The key is held by
-  `rules/worker/worker.js`, exactly as `storyteller/worker/worker.js` holds the
-  Azure key; the phone stores only the Worker's address, in `localStorage` as
-  `rc.relay`. The prompt lives in the Worker, not in the page, so whoever finds
+  because the user asked for it that way. The key is held by the Worker,
+  exactly as `storyteller/worker/worker.js` holds the Azure key; the phone
+  stores only the Worker's address, in `localStorage` as `rc.relay`. The prompt lives in the Worker, not in the page, so whoever finds
   the URL can spend tokens summarising a rulebook and nothing else. The answer
   is written once and kept on the book's record, so it is offline afterwards
   and a second tap is a deliberate rewrite.
+- **The provider is a setting, and the default is Google.** This was built on
+  Anthropic first and then moved, because creating an Anthropic Console
+  account needs an identity check and the owner of this phone refused — an
+  entirely reasonable position, and the reason `providers.js` exists at all
+  instead of the call sitting inline. Google AI Studio is the default: a
+  Google account, a free tier, no card. Claude is kept and still works under
+  `PROVIDER = "anthropic"`. **Do not make a provider's API shape leak past
+  `providers.js`** — `teach.js` holds the prompt and one plain JSON Schema,
+  and `strict()` adds the `additionalProperties: false` that Anthropic wants
+  and Gemini does not. A third provider is one more object and nothing else.
+  Gemini is sent `store: false`: the rulebook is a publisher's document and
+  leaving it in someone's conversation history is not ours to do.
+- **Read `err.status`; never ask an SDK error what class it is.** Both SDKs
+  throw a per-condition subclass (`AuthenticationError`, `RateLimitError`)
+  rather than the base class their own docs name, so `instanceof ApiError`
+  was false for every failure and the phone got a bare "relay" for a used-up
+  free allowance. `classify()` reads the number. `instanceof` across a bundled
+  dependency is one duplicated copy away from lying anyway.
 - **The summary cites, and the citation is checked.** Invariant 2 says cite or
   disclaim, and a page number nobody verifies is not a citation. The Worker's
   schema makes `page` required on every claim; `teachChecker()` in the app then

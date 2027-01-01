@@ -3,11 +3,18 @@ main = "worker.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
-# ANTHROPIC_API_KEY is a secret and is NOT written here. Set it once with:
-#   npx wrangler secret put ANTHROPIC_API_KEY
+[vars]
+# Who runs the model: "gemini" (Google AI Studio) or "anthropic" (Claude).
+# Gemini is the default because a Google account is all it asks for.
+PROVIDER = "gemini"
 
-# Optional, and not a secret: route through a Cloudflare AI Gateway instead of
-# calling the API directly, for logging, caching and spend caps. Leave it out
-# to call api.anthropic.com.
-# [vars]
-# ANTHROPIC_BASE_URL = "https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/anthropic"
+# Leave MODEL out to use the provider's default. Set it if your key cannot
+# use that model — the README says how to list the ones it can.
+# MODEL = "gemini-4-hydrogen"
+
+# Optional, and not a secret: route through a gateway (Cloudflare AI Gateway,
+# say) instead of calling the provider directly, for logs and a spend cap.
+# BASE_URL = "https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/google-ai-studio"
+
+# The key is a SECRET and is NOT written here. Set it once with:
+#   npx wrangler secret put GEMINI_API_KEY        (or ANTHROPIC_API_KEY)

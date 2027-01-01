@@ -7,24 +7,36 @@ and anyone can read it.
 
 So the key lives here, in a Cloudflare Worker, exactly as the Story teller
 app's speech key lives in `storyteller/worker/worker.js`. The phone sends the
-rulebook text it already has, the Worker asks Claude, and the key never leaves
-Cloudflare.
+rulebook text it already has, the Worker asks the model, and the key never
+leaves Cloudflare.
+
+**Which model provider is a setting.** `PROVIDER` in `wrangler.toml` is
+`gemini` (Google AI Studio) or `anthropic` (Claude). Gemini is the default
+because signing up needs a Google account and nothing else — no identity
+check, no card. Adding a third provider is one object in `providers.js`.
 
 This folder is **not published**. The deploy workflow deletes it from the copy
 it puts on the site, along with every PDF.
 
 ## Deploying it
 
-You need a Cloudflare account (the free plan is enough) and an Anthropic API
-key from <https://platform.claude.com>.
+You need a Cloudflare account (the free plan is enough) and an API key.
+
+For the default provider, get the key at <https://aistudio.google.com/apikey>
+— sign in with a Google account, press **Create API key**. There is a free
+tier and no payment method is required for it.
 
 ```bash
 cd rules/worker
 npm install
-npx wrangler login                            # opens a browser; once per machine
-npx wrangler secret put ANTHROPIC_API_KEY     # paste the key; it is never written to disk here
+npx wrangler login                          # opens a browser; once per machine
+npx wrangler secret put GEMINI_API_KEY      # paste the key; it is never written to disk here
 npm run deploy
 ```
+
+For Claude instead, set `PROVIDER = "anthropic"` in `wrangler.toml` and put
+`ANTHROPIC_API_KEY` in place of `GEMINI_API_KEY`. That account does ask for
+identity verification, which is why it is not the default.
 
 `npm run check` builds it without deploying, if you want to see it compile
 first. The bundle is about 240 kB gzipped.
@@ -44,21 +56,40 @@ real calls to the API. To drive it without touching the API at all, point it
 at a stub:
 
 ```bash
-npx wrangler dev --var ANTHROPIC_BASE_URL:http://127.0.0.1:8799 \
-                 --var ANTHROPIC_API_KEY:anything
+npx wrangler dev --var BASE_URL:http://127.0.0.1:8799 --var GEMINI_API_KEY:anything
 ```
 
-`ANTHROPIC_BASE_URL` is an ordinary variable, not a secret. Its real use is a
-**Cloudflare AI Gateway** in front of the API, which gets you request logs,
-caching and a spend cap; the commented line in `wrangler.toml` is the shape.
+`BASE_URL` is an ordinary variable, not a secret. Its real use is a
+**Cloudflare AI Gateway** in front of the provider, which gets you request
+logs, caching and a spend cap; the commented line in `wrangler.toml` is the
+shape.
+
+### If the model name is wrong
+
+Model names move. If a summary fails with *this key cannot use that model*,
+ask your key what it can see and put the answer in `MODEL`:
+
+```bash
+curl -s -H "x-goog-api-key: $GEMINI_API_KEY" \
+     https://generativelanguage.googleapis.com/v1/models | grep '"name"'
+```
 
 ## What it costs
 
-One summary is one reading of the rulebook. A 20-page rulebook is roughly
-10,000 tokens in and 2,000 out, which on Claude Opus 5.6 is a few cents. The
-app writes a summary only when you tap the button, keeps it in the phone
-afterwards, and the Worker caches the answer by content for a month — so the
-same rulebook on a second phone costs nothing.
+One summary is one reading of the rulebook: roughly 10,000 tokens in and
+2,000 out for a 20-page book. On Google's free tier that is free, within its
+daily limits; on a paid tier it is a few cents. The app writes a summary only
+when you tap the button, keeps it in the phone afterwards, and the Worker
+caches the answer by content for a month — so the same rulebook on a second
+phone costs nothing.
+
+**One thing to check for yourself before you send a publisher's rulebook.**
+Providers differ on whether free-tier traffic may be used to improve their
+models, and that is a question about someone else's copyrighted document, not
+just about you. The Worker sends Gemini `store: false`, so nothing is kept
+server-side as conversation history, but that is not the same promise as "not
+used for training". Read the terms of whichever tier you are on. If the answer
+matters to you, a paid tier usually carries the stronger undertaking.
 
 The card in the app shows the tokens each summary actually used.
 
@@ -92,11 +123,11 @@ front of the Worker, or add a shared secret to `ALLOWED_ORIGINS`' check — a
 
 ## Changing the model
 
-`MODEL` at the top of `worker.js`. It is `claude-opus-5-6` because the summary
-is read by someone who does not know the game and cannot tell a confident
-mistake from a fact, so this is the wrong place to save money. `effort` is
-`high` for the same reason. `claude-sonnet-5-6` is the cheaper option if you
-want it.
+`MODEL` in `wrangler.toml`; leave it out for the provider's default. Both
+providers are asked to think hard — Gemini at `thinking_level: HIGH`, Claude
+at `effort: high` — because the summary is read by someone who does not know
+the game and cannot tell a confident mistake from a fact. This is the wrong
+place to save money.
 
 ## How it answers
 
@@ -125,11 +156,12 @@ and labels any reference it cannot back. See invariant 2 in `CLAUDE.md`.
 ## What has actually been tested
 
 The Worker has been built with wrangler, run in workerd, and driven by the
-real app: the origin allowlist, the refusal when no key is set, the refusal of
-a near-empty book, the NDJSON stream, a cache miss and the hit after it, and a
-rejected key coming back as a readable message. Every one of those passed.
+real app, on **both** providers: the origin allowlist, the refusal when no key
+is set, the refusal of a near-empty book, the NDJSON stream, a cache miss and
+the hit after it, and 401 / 429 / 404 / 503 each arriving as its own readable
+message. Every one of those passed.
 
-What has **not** been exercised is the call to Anthropic itself, because that
-needs a key. The request the SDK builds was captured and checked field by
-field — model, effort, schema, streaming, the beta header — but the first real
-answer will be yours.
+What has **not** been exercised is the call to Google or Anthropic itself,
+because that needs a key. The request each SDK builds was captured and checked
+field by field — endpoint, model, thinking level, schema, streaming,
+`store: false`, the key header — but the first real answer will be yours.
