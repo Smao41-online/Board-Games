@@ -65,6 +65,26 @@ input::placeholder{color:#5c6672}
 .book .t{display:block;font-weight:600;font-size:15.5px;margin-bottom:3px;word-break:break-word}
 .book .m{display:block;font-size:12.5px;color:var(--dim)}
 .book .m.warnline{margin-top:3px;color:var(--accent)}
+/* the teaching card: long-form reading, so it is set wider and looser than
+   the rest of the app, and every page reference is a tap target */
+.teach{line-height:1.6}
+.teach .tgame{font-size:19px;margin:0 0 10px;line-height:1.3}
+.teach .th{font-size:12px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--dim);margin:18px 0 6px;font-weight:700}
+.teach p{margin:0 0 8px}
+.teach .tlist{margin:0;padding-left:1.25em}
+.teach .tlist li{margin-bottom:7px}
+.teach .tjar{margin:0}
+.teach .tjar dt{font-weight:700;margin-top:7px}
+.teach .tjar dd{margin:1px 0 0}
+.cite{display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:600;
+  padding:1px 7px;margin-left:2px;border-radius:999px;vertical-align:1px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+  cursor:pointer}
+.cite.warnx{color:var(--accent);border-color:var(--accent)}
+#relayUrl{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+  font:14px/1.4 inherit}
 .book .more{flex:none;background:none;border:none;color:var(--dim);font:600 20px inherit;
   min-width:34px;min-height:34px;line-height:1}
 .hit{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);
@@ -189,12 +209,29 @@ nav button.on{color:var(--accent)}
     <div class="pager" id="pager"></div>
   </section>
 
+  <!-- ---------- teach me ---------- -->
+  <section class="view" id="vTeach">
+    <div id="teachHead"></div>
+    <div id="teachBody"></div>
+  </section>
+
   <!-- ---------- settings ---------- -->
   <section class="view" id="vSet">
     <h2 class="sec" data-t="whatItDoes">Co umí</h2>
     <div class="warn" id="canDo"></div>
     <h2 class="sec" style="margin-top:16px" data-t="addingRules">Jak přidat pravidla</h2>
     <div class="note" id="howAdd"></div>
+    <h2 class="sec" style="margin-top:16px" data-t="relayTitle">Relay pro shrnutí</h2>
+    <div class="note" id="relayNote"></div>
+    <input id="relayUrl" type="url" inputmode="url" autocapitalize="off"
+      autocorrect="off" spellcheck="false" placeholder="https://…workers.dev"
+      style="margin-top:8px">
+    <div class="acts" style="margin-top:8px">
+      <button class="btn" id="relaySave" data-t="relaySave">Uložit</button>
+      <button class="btn" id="relayClear" data-t="relayClear">Smazat</button>
+    </div>
+    <div id="relayMsg"></div>
+
     <h2 class="sec" style="margin-top:16px" data-t="storage">Úložiště</h2>
     <div class="note" id="storeInfo"></div>
     <div class="note" id="storeNote" style="margin-top:8px"></div>
@@ -209,6 +246,7 @@ nav button.on{color:var(--accent)}
   <button data-v="vLib" class="on"><span class="i">📚</span><span data-t="navLib">Knihovna</span></button>
   <button data-v="vFind"><span class="i">🔎</span><span data-t="navFind">Hledat</span></button>
   <button data-v="vRead"><span class="i">📖</span><span data-t="navRead">Číst</span></button>
+  <button data-v="vTeach"><span class="i">🎓</span><span data-t="navTeach">Naučit</span></button>
   <button data-v="vSet"><span class="i">ⓘ</span><span data-t="navSet">O aplikaci</span></button>
 </nav>
 
@@ -299,6 +337,53 @@ const T={
   chkManyCols:l=>'Čte se jako čtyři a více sloupců ('+T.cs.chkPages(l)+') — '+
     'u mapy nebo tabulky je to v pořádku, u souvislého textu ne.',
   chkWhy:'Opravy běží při každém načtení; samotné PDF se nikdy nemění.',
+  navTeach:'Naučit',
+  /* the teaching summary. It costs a call to the relay, so it runs on a tap
+     and never on its own. */
+  teachTitle:'Naučit mě tuhle hru',
+  teachLead:'Přečte celá pravidla a napíše z nich přípravu a průběh hry pro '+
+    'někoho, kdo deskovky nikdy nehrál. U každé věty je strana, na které to '+
+    'v pravidlech stojí — ťukni na ni a aplikace tam skočí.',
+  teachRun:'Napsat shrnutí',
+  teachAgain:'Napsat znovu',
+  teachCost:'Spustí se jen na tohle ťuknutí. Jedno shrnutí je jedno přečtení '+
+    'celých pravidel — pak už se jen načítá z telefonu.',
+  teachNoBook:'Nejdřív otevři pravidla v Knihovně.',
+  teachOther:'Tohle shrnutí je napsané anglicky. Napsat znovu česky?',
+  teachNoText:'V těchhle pravidlech není text, ze kterého by se dalo psát.',
+  teachNoRelay:'Není nastavená adresa relay. Bez ní nemá aplikace ke komu '+
+    'mluvit — klíč totiž nikdy není v téhle stránce. Vlož adresu v O aplikaci.',
+  teachOffline:'Tohle potřebuje připojení. Hotové shrnutí se čte i bez něj.',
+  teachWorking:n=>'Čtu pravidla… '+n+' s',
+  teachWorkLong:'U delších pravidel to je i minuta. Nech to běžet.',
+  teachFailed:'Nepovedlo se to.',
+  teachRetry:'Zkusit znovu',
+  /* the headings of the card */
+  tGoal:'O co jde', tSetup:'Příprava', tFlow:'Jak hra běží',
+  tTurn:'Když jsi na tahu', tEnd:'Konec hry', tWatch:'Na tohle pozor',
+  tJargon:'Pojmy ze hry', tMissing:'Co v pravidlech nenajdeš',
+  tPlayers:'Hráči a čas',
+  tPage:n=>'str. '+n,
+  /* the citation check */
+  tChecked:(ok,all)=>'Na '+ok+' z '+all+' odkazovaných stran ta slova opravdu jsou.',
+  tCheckAll:'Kontrola hlídá, že slova té věty na dané straně jsou — ne že tam to pravidlo stojí.',
+  tCheckSome:n=>n+'× se odkaz nepodařilo ověřit — ty jsou označené a stojí '+
+    'za to je na té straně zkontrolovat.',
+  tCheckOff:'Shrnutí je v jiném jazyce než pravidla, takže se dají ověřit '+
+    'jen čísla a názvy.',
+  tBad:'neověřeno',
+  tBadElse:n=>'spíš str. '+n,
+  tWhen:(d,m)=>'Napsáno '+d+' · '+m,
+  tTokens:(i,o)=>i.toLocaleString('cs')+' tokenů dovnitř, '+
+    o.toLocaleString('cs')+' ven',
+  tDisclaim:'Napsal to model z textu pravidel. Sedí-li něco divně, '+
+    'rozhoduje strana v pravidlech, ne tahle stránka.',
+  relayTitle:'Relay pro shrnutí',
+  relayNote:'Shrnutí píše model a ten potřebuje klíč. Klíč nikdy není v téhle '+
+    'stránce — drží ho Cloudflare Worker, jehož adresu vlož sem. Návod je '+
+    've složce <code>rules/worker/</code>.',
+  relaySave:'Uložit', relaySaved:'Uloženo.', relayClear:'Smazat',
+  relayBad:'To není adresa https.',
   chkShortNoText:'bez textové vrstvy',
   chkShortPerLine:'odstavce nesložené',
   chkShortCols:'čte se jako mapa',
@@ -383,6 +468,49 @@ const T={
   chkManyCols:l=>'Reads as four or more columns ('+T.en.chkPages(l)+') — '+
     'fine for a map or a table, wrong for running text.',
   chkWhy:'The corrections run on every import; the PDF itself is never changed.',
+  navTeach:'Teach me',
+  teachTitle:'Teach me this game',
+  teachLead:'Reads the whole rulebook and writes the setup and the play out of '+
+    'it, for someone who has never played a board game. Every sentence carries '+
+    'the page it came from — tap it and the app goes there.',
+  teachRun:'Write the summary',
+  teachAgain:'Write it again',
+  teachCost:'It runs on this tap and never on its own. One summary is one '+
+    'reading of the whole rulebook; after that it is read from the phone.',
+  teachNoBook:'Open a rulebook in the Library first.',
+  teachOther:'This summary was written in Czech. Write it again in English?',
+  teachNoText:'This rulebook has no text to write from.',
+  teachNoRelay:'No relay address is set. Without one the app has nobody to '+
+    'ask — the key is never in this page. Put the address in About.',
+  teachOffline:'This one needs a connection. A summary already written reads '+
+    'without one.',
+  teachWorking:n=>'Reading the rulebook… '+n+' s',
+  teachWorkLong:'A long rulebook takes a minute or more. Let it run.',
+  teachFailed:'That did not work.',
+  teachRetry:'Try again',
+  tGoal:'What you are doing', tSetup:'Setting up', tFlow:'How the game runs',
+  tTurn:'On your turn', tEnd:'Ending the game', tWatch:'Easy to get wrong',
+  tJargon:'The game\u2019s own words', tMissing:'Not in the rulebook',
+  tPlayers:'Players and time',
+  tPage:n=>'p. '+n,
+  tChecked:(ok,all)=>ok+' of '+all+' cited pages really carry those words.',
+  tCheckAll:'The check is that the words are on that page, not that the rule is.',
+  tCheckSome:n=>n+' could not be checked — those are marked, and worth a look '+
+    'on the page itself.',
+  tCheckOff:'The summary is in a different language from the rulebook, so only '+
+    'numbers and names can be checked.',
+  tBad:'unchecked',
+  tBadElse:n=>'p. '+n+'?',
+  tWhen:(d,m)=>'Written '+d+' · '+m,
+  tTokens:(i,o)=>i.toLocaleString('en')+' tokens in, '+o.toLocaleString('en')+' out',
+  tDisclaim:'A model wrote this from the rulebook\u2019s text. Where it reads '+
+    'oddly, the page in the rulebook decides, not this one.',
+  relayTitle:'Relay for summaries',
+  relayNote:'A model writes the summary and it needs a key. The key is never '+
+    'in this page — a Cloudflare Worker holds it, and its address goes here. '+
+    'The instructions are in <code>rules/worker/</code>.',
+  relaySave:'Save', relaySaved:'Saved.', relayClear:'Clear',
+  relayBad:'That is not an https address.',
   chkShortNoText:'no text layer',
   chkShortPerLine:'paragraphs not joined',
   chkShortCols:'reads as a map',
@@ -434,7 +562,7 @@ function paintLang(){
   $('canDo').innerHTML=t('canDo');
   $('howAdd').innerHTML=t('howAdd');
   $('storeNote').innerHTML=t('storeNote');
-  buildLib(); buildScope(); buildRead(); storeInfo();
+  buildLib(); buildScope(); buildRead(); buildTeach(); storeInfo();
   if($('q').value)runSearch();
 }
 $('lCs').onclick=()=>{UI='cs';localStorage.setItem('rc.lang.v1',UI);paintLang();};
@@ -451,6 +579,7 @@ function showView(id){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
   scrollTo(0,0);
   if(id==='vSet')storeInfo();
+  if(id==='vTeach')buildTeach();
   if(id==='vRead'&&cur&&mode==='page')renderPage();
 }
 document.querySelector('nav').addEventListener('click',e=>{
@@ -708,6 +837,228 @@ function checkCard(c){
     bad.map(s=>`⚠︎ ${s}<br>`).join('')+
     good.map(s=>`✓ ${s}<br>`).join('')+
     `<span class="dim">${t('chkWhy')}</span></div>`;
+}
+
+/* ===================== teaching the game =====================
+   The one thing in this app that asks a model. Everything else works with no
+   key and no network, and this does not: a summary is written once, on a tap,
+   and then lives in the phone beside the rulebook.
+
+   The key is never here. A Cloudflare Worker holds it — rules/worker/ — and
+   its address is the one thing the user sets. That is the same arrangement
+   the Story teller app uses for its speech key, and for the same reason: this
+   page is public.
+
+   Invariant 2 is the whole design. Every claim the model makes carries the
+   page it read it on, the page is a tap away, and before the card is shown
+   every one of those page numbers is checked against the app's own reading of
+   the book. A reference that cannot be backed is labelled, not hidden. */
+
+const RELAY_KEY='rc.relay';
+const relayUrl=()=>{try{return localStorage.getItem(RELAY_KEY)||'';}catch(e){return '';}};
+
+let teaching=false;
+
+function buildTeach(){
+  const head=$('teachHead'), body=$('teachBody');
+  if(!cur){
+    head.innerHTML=`<div class="card"><div class="note">${t('teachNoBook')}</div></div>`;
+    body.innerHTML=''; return;
+  }
+  const done=cur.teach&&cur.teach.data;
+  head.innerHTML=`<div class="card" style="margin-bottom:9px">
+      <b style="word-break:break-word">${esc(cur.title)}</b>
+      <div class="note" style="margin-top:6px">${t('teachLead')}</div>
+      <div class="acts" style="margin-top:10px">
+        <button class="btn primary" id="teachGo"${teaching?' disabled':''}>🎓 ${
+          done?t('teachAgain'):t('teachRun')}</button>
+      </div>
+      <div class="note dim" style="margin-top:8px">${t('teachCost')}</div>
+    </div>`;
+  $('teachGo').onclick=runTeach;
+  if(teaching)return;                       /* the progress card owns the body */
+  body.innerHTML=done?teachCard(cur.teach):'';
+}
+
+/* ---------- asking ---------- */
+async function runTeach(){
+  if(teaching||!cur)return;
+  const body=$('teachBody');
+  const words=cur.words||0;
+  if(!words){body.innerHTML=`<div class="warn bad">${t('teachNoText')}</div>`;return;}
+  const url=relayUrl();
+  if(!url){body.innerHTML=`<div class="warn bad">${t('teachNoRelay')}</div>`;return;}
+  if(!navigator.onLine){body.innerHTML=`<div class="warn bad">${t('teachOffline')}</div>`;return;}
+
+  teaching=true; buildTeach();
+  const t0=Date.now();
+  const tick=n=>{body.innerHTML=
+    `<div class="note"><span class="sp"></span>${t('teachWorking')(n)}<br>
+       <span class="dim">${t('teachWorkLong')}</span></div>`;};
+  tick(0);
+  const timer=setInterval(()=>tick(Math.round((Date.now()-t0)/1000)),1000);
+
+  const fail=(why)=>{
+    body.innerHTML=`<div class="warn bad"><b>${t('teachFailed')}</b><br>${esc(why)}</div>`+
+      `<div class="acts" style="margin-top:8px"><button class="btn" id="teachRetry">${
+        t('teachRetry')}</button></div>`;
+    $('teachRetry').onclick=runTeach;
+  };
+
+  try{
+    const res=await fetch(url,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        lang:UI, title:cur.title,
+        pages:cur.pages.map(p=>({n:p.n,text:paraTexts(p).join('\n\n')}))
+      })});
+    if(!res.ok||!res.body){
+      let why=res.status+'';
+      try{const j=await res.json();why=(j.detail||j.error||why);}catch(e){}
+      clearInterval(timer); teaching=false; buildTeach(); fail(why); return;
+    }
+    /* NDJSON: a tick a second while the relay waits, then one final line. The
+       ticks are what keeps a minute-long request from dying quietly. */
+    const rd=res.body.getReader(), dec=new TextDecoder();
+    let buf='', out=null, err=null;
+    for(;;){
+      const {value,done}=await rd.read();
+      if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      let i;
+      while((i=buf.indexOf('\n'))>=0){
+        const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+        if(!line)continue;
+        let m; try{m=JSON.parse(line);}catch(e){continue;}
+        if(m.t==='tick')tick(m.s);
+        else if(m.t==='done')out=JSON.parse(m.body);
+        else if(m.t==='error')err=m.detail||m.code;
+      }
+    }
+    clearInterval(timer);
+    if(err||!out||!out.teach){teaching=false; buildTeach(); fail(err||'no answer'); return;}
+
+    cur.teach={at:Date.now(),lang:UI,model:out.model||'',usage:out.usage||null,
+      data:out.teach};
+    try{await idbPut(cur);}catch(e){}           /* the card still shows if it cannot be kept */
+    teaching=false; buildTeach();
+  }catch(e){
+    clearInterval(timer); teaching=false; buildTeach();
+    fail(e&&e.message||String(e));
+  }
+}
+
+/* ---------- checking what it said ----------
+   Invariant 2: cite or disclaim. The model gives a page for every claim; this
+   asks the app's own reading of the book whether that page really carries it.
+   A summary in the same language as the rulebook can be checked on its words.
+   One in the other language cannot — a Czech page shares nothing with an
+   English sentence — so there only the numbers and the names the model kept
+   are checkable, and where too little is left the reference is reported as
+   unchecked rather than wrongly flagged. */
+function teachChecker(){
+  const folded=cur.pages.map(p=>' '+PDFText.fold(
+    (p.lines||[]).map(l=>l.t).join(' '))+' ');
+  const same=(cur.lang||'')===(cur.teach&&cur.teach.lang||UI);
+  const tokens=txt=>{
+    const out=new Set();
+    if(same){
+      for(const w of PDFText.fold(txt).split(/[^a-z0-9]+/))
+        if(w.length>=4)out.add(w);
+    }else{
+      /* what survives translation: figures, and the game's own names */
+      for(const w of String(txt).split(/[^0-9\p{L}]+/u)){
+        if(/^\d+$/.test(w)&&w.length>=1)out.add(PDFText.fold(w));
+        else if(w.length>=3&&w[0]===w[0].toUpperCase()&&w[0]!==w[0].toLowerCase())
+          out.add(PDFText.fold(w));
+      }
+    }
+    return [...out].filter(Boolean);
+  };
+  const score=(ws,n)=>{
+    const hay=folded[n-1]; if(hay==null)return -1;
+    let hit=0; for(const w of ws)if(hay.includes(w))hit++;
+    return hit/ws.length;
+  };
+  return (txt,page)=>{
+    const ws=tokens(txt);
+    if(ws.length<2)return {state:'off'};               /* nothing to go on */
+    const here=score(ws,page);
+    if(here<0)return {state:'bad'};                    /* no such page */
+    if(here>=0.34)return {state:'ok'};
+    let best=-1,bn=0;
+    for(let n=1;n<=folded.length;n++){const v=score(ws,n);if(v>best){best=v;bn=n;}}
+    if(best>=0.34&&best>=here+0.25)return {state:'bad',page:bn};
+    return {state:'bad'};
+  };
+}
+
+/* ---------- the card ---------- */
+function teachCard(rec){
+  const d=rec.data, chk=teachChecker();
+  let seen=0, bad=0, off=0;
+  const cite=(text,page)=>{
+    const n=Math.round(Number(page)||0);
+    if(!n||n<1||n>cur.pages.length)return '';
+    const r=chk(text,n); seen++;
+    if(r.state==='off'){off++;return `<span class="cite" data-p="${n}">${t('tPage')(n)}</span>`;}
+    if(r.state==='ok')return `<span class="cite" data-p="${n}">${t('tPage')(n)}</span>`;
+    bad++;
+    return `<span class="cite warnx" data-p="${n}">${t('tPage')(n)} · ${
+      r.page?t('tBadElse')(r.page):t('tBad')}</span>`;
+  };
+  const one=(o)=>o&&o.text?`<p>${esc(o.text)} ${cite(o.text,o.page)}</p>`:'';
+  const list=(arr,ord)=>{
+    const xs=(arr||[]).filter(x=>x&&x.text);
+    if(!xs.length)return '';
+    return `<${ord?'ol':'ul'} class="tlist">`+xs.map(x=>
+      `<li>${esc(x.text)} ${cite(x.text,x.page)}</li>`).join('')+`</${ord?'ol':'ul'}>`;
+  };
+  const sec=(h,inner)=>inner?`<h3 class="th">${h}</h3>${inner}`:'';
+
+  const jar=(d.jargon||[]).filter(j=>j&&j.term&&j.text);
+  const miss=(d.missing||[]).filter(Boolean);
+
+  const main=
+    (d.players?`<p class="note"><b>${t('tPlayers')}</b> · ${esc(d.players)}</p>`:'')+
+    sec(t('tGoal'),one(d.goal))+
+    sec(t('tSetup'),list(d.setup,true))+
+    sec(t('tFlow'),one(d.flow))+
+    sec(t('tTurn'),list(d.turn,false))+
+    sec(t('tEnd'),one(d.end))+
+    sec(t('tWatch'),list(d.watch,false))+
+    sec(t('tJargon'),jar.length?`<dl class="tjar">`+jar.map(j=>
+      `<dt>${esc(j.term)}</dt><dd>${esc(j.text)} ${cite(j.term+' '+j.text,j.page)}</dd>`
+      ).join('')+`</dl>`:'')+
+    sec(t('tMissing'),miss.length?`<ul class="tlist">`+miss.map(m=>
+      `<li>${esc(m)}</li>`).join('')+`</ul>`:'');
+
+  /* the footer is the honest part: what was checked, by what, and when */
+  const u=rec.usage||{};
+  const when=new Date(rec.at).toLocaleDateString(UI==='cs'?'cs':'en-GB');
+  const foot=
+    `<div class="note dim" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">`+
+    `${t('tChecked')(seen-bad,seen)} `+
+    (bad?t('tCheckSome')(bad):t('tCheckAll'))+
+    (off?' '+t('tCheckOff'):'')+
+    `<br>${t('tDisclaim')}`+
+    `<br>${t('tWhen')(when,esc(rec.model||''))}`+
+    (u.in?' · '+t('tTokens')(u.in,u.out||0):'')+
+    `</div>`;
+
+  /* built in one pass, then the page chips are wired: cite() had to run first
+     so the footer can say how many of them held up */
+  setTimeout(()=>{
+    document.querySelectorAll('#teachBody .cite').forEach(n=>n.onclick=()=>{
+      openBook(cur.id,+n.dataset.p);
+    });
+  },0);
+  /* a summary keeps the language it was written in; say so rather than
+     leave the reader wondering why the headings changed and the text did not */
+  const other=(rec.lang&&rec.lang!==UI)
+    ? `<div class="warn" style="margin-bottom:9px">${t('teachOther')}</div>`:'';
+  return other+`<div class="card teach"><h2 class="tgame">${esc(d.game||cur.title)}</h2>${
+    main}${foot}</div>`;
 }
 
 /* A file name is the only title there is, so clean it carefully: strip the
@@ -1456,7 +1807,26 @@ async function storeInfo(){
   }catch(e){}
   $('storeInfo').innerHTML=t('stored')(shelf.length,size(txt),size(pdf))+extra;
   $('dropAll').disabled=!shelf.some(b=>b.pdfBytes>0);
+  $('relayNote').innerHTML=t('relayNote');
+  $('relayUrl').value=relayUrl();
 }
+
+/* The relay address, and nothing else: the key itself never comes near this
+   page. https only, because the app is served over https and because a
+   rulebook should not be posted in the clear. */
+$('relaySave').onclick=()=>{
+  const v=$('relayUrl').value.trim();
+  const msg=$('relayMsg');
+  if(v&&!/^https:\/\/[^\s]+$/i.test(v)){
+    msg.innerHTML=`<div class="warn bad">${t('relayBad')}</div>`; return;
+  }
+  try{ v?localStorage.setItem(RELAY_KEY,v):localStorage.removeItem(RELAY_KEY); }catch(e){}
+  msg.innerHTML=`<div class="warn ok">${t('relaySaved')}</div>`;
+};
+$('relayClear').onclick=()=>{
+  try{localStorage.removeItem(RELAY_KEY);}catch(e){}
+  $('relayUrl').value=''; $('relayMsg').innerHTML='';
+};
 $('dropAll').onclick=async()=>{
   if(!confirm(t('dropSure')))return;
   for(const b of shelf.slice())if(b.pdfBytes)await dropPdf(b.id);
@@ -1464,7 +1834,7 @@ $('dropAll').onclick=async()=>{
 $('wipe').onclick=async()=>{
   if(!confirm(t('wipeSure')))return;
   await idbClear(); cur=null; closeDoc(); await loadShelf();
-  buildLib(); buildScope(); buildRead(); storeInfo();
+  buildLib(); buildScope(); buildRead(); buildTeach(); storeInfo();
   toast(UI==='cs'?'Smazáno':'Deleted');
 };
 
