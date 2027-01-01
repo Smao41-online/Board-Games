@@ -94,6 +94,14 @@ app's own words is still not built.
   relay is now 16 KiB and `npm install` fetches only wrangler. The cost is
   ours: `events()` reassembles the SSE by hand, so it is tested against a stub
   that splits every frame mid-line and mid-character.
+- **An SDK constant's name is not the value it sends.** Dropping the SDKs
+  meant writing the wire format out by hand, and `ThinkingLevel.HIGH` was
+  copied across as the string `'HIGH'` when what the enum actually puts on the
+  wire is `'high'`. The real API rejected it; no stub could have, because the
+  stub was written from the same wrong reading. When a literal is transcribed
+  out of a library, it is the **value** that has to be read, not the
+  identifier — and a field only a live call can check is worth naming as such
+  in a comment.
 - **Read the status; never ask an error what class it is.** Both SDKs threw a
   per-condition subclass (`AuthenticationError`, `RateLimitError`) rather than
   the base class their own docs name, so `instanceof ApiError` was false for

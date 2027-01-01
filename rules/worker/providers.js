@@ -95,7 +95,9 @@ const gemini = {
           /* nothing is kept on their side: this is a copyrighted rulebook and
              leaving it in someone's history is not ours to do */
           store: false,
-          generation_config: { max_output_tokens: 16000, thinking_level: 'HIGH' },
+          /* lowercase: the SDK's enum is ThinkingLevel.HIGH but the value it
+           sends is 'high'. One of 'minimal'|'low'|'medium'|'high'|'xhigh'. */
+        generation_config: { max_output_tokens: 16000, thinking_level: 'high' },
           response_format: {
             type: 'text', mime_type: 'application/json', schema: SCHEMA
           }

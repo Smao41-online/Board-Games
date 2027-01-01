@@ -82,6 +82,27 @@ GEMINI_API_KEY` and deploy again. Neither spends a token. `wrangler deploy`
 also lists a `Secret` binding next to `env.PROVIDER` once a key is set; if the
 bindings list shows only `PROVIDER`, there is no key.
 
+### Checking the request shape, for almost nothing
+
+The check above stops before the model, so it proves the key and nothing
+else. To validate the whole request body against the real API, send the
+smallest book that gets past the 400-character floor — a few hundred tokens
+in, a short summary out:
+
+```bash
+curl -s -X POST -H 'Origin: https://smao41-online.github.io' \
+  -H 'Content-Type: application/json' \
+  --data "$(node -e "const t='Hrac vede karavanu pres poust a prodava sul ve mestech. '.repeat(10);console.log(JSON.stringify({lang:'cs',title:'Test',pages:[{n:1,text:t}]}))")" \
+  https://rules-coach-teach.<your-subdomain>.workers.dev
+```
+
+A `{"t":"done",...}` line means the shape is right and the relay works end to
+end. A `{"t":"error","code":"request",...}` line carries the provider's own
+complaint about whichever field it dislikes — that is the cheapest way to find
+a wire-format mistake, and worth running once after any change to the request
+body in `providers.js`. No stub can catch those: a stub is written from the
+same reading of the API that the bug came from.
+
 ### Why there are no SDKs
 
 Both providers are plain `fetch`. The official SDKs were tried first and were
