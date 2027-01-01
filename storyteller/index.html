@@ -851,6 +851,7 @@ function stopSpeech(){
     if(curSrc){
       const s=curSrc, done=curDone;
       curSrc=null; curDone=null;
+      if(s.__guard)clearTimeout(s.__guard);
       s.onended=null; s.stop();
       if(done)done();
     }
@@ -1061,24 +1062,57 @@ async function cloudClip(text,sex,rate,pitch,prev){
   }
   if(!navigator.onLine)throw new Error('offline');
   const t=withTimeout(20000);
-  let r;
+  let buf;
+  /* The timeout has to cover reading the body as well, not just the headers.
+     Clearing it the moment `fetch` resolves leaves `arrayBuffer()` with no
+     limit at all, and a response whose headers arrive but whose body stalls
+     then hangs for ever with nothing on screen but a spinner. */
   try{
-    r=elevenReady()
+    const r=elevenReady()
       ? await elevenFetch(text,sex,rate,prev,t.signal)
       : await fetch(tts.url,{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({text:text,sex:sex,rate:rate,pitch:pitch}),signal:t.signal});
+    if(!r.ok){
+      /* 401 is a bad or revoked key, 429 the month's credits. Both mean the
+         same thing to the reader — fall through to the voice in the phone. */
+      const e=new Error(r.status===429?'vyčerpaný limit'
+        :r.status===401?'klíč odmítnut'
+        :(elevenReady()?'hlas ':'relay ')+r.status);
+      e.status=r.status; throw e;
+    }
+    buf=await r.arrayBuffer();
   }finally{ t.done(); }
-  if(!r.ok){
-    /* 401 is a bad or revoked key, 429 the month's credits. Both mean the same
-       thing to the reader — fall through to the voice in the phone. */
-    const e=new Error(r.status===429?'vyčerpaný limit'
-      :r.status===401?'klíč odmítnut'
-      :(elevenReady()?'hlas ':'relay ')+r.status);
-    e.status=r.status; throw e;
-  }
-  const buf=await r.arrayBuffer();
   if(cache)try{ await cache.put(id,new Response(buf.slice(0),{headers:{'Content-Type':'audio/mpeg'}})); }catch(e){}
   return buf;
+}
+/* Decoding is the one step the cloud voices take and Piper does not — Piper
+   builds its buffer from raw samples, which is why it can work on a phone
+   where this stalls. Two things go wrong on Safari and neither announces
+   itself:
+     · older iOS has only the callback form and returns undefined from the
+       promise-style call, so `await` hands back undefined and the caller
+       tries to play nothing;
+     · a suspended AudioContext defers decoding indefinitely, so the promise
+       simply never settles.
+   Both callbacks and the promise are wired up and whichever answers first
+   wins, and a timer underneath guarantees this settles no matter what. */
+function decodeAudio(ab){
+  return new Promise((res,rej)=>{
+    if(!ac)return rej(new Error('bez zvuku'));
+    let done=false;
+    const k=setTimeout(()=>{
+      if(done)return; done=true;
+      rej(new Error('dekódování zvuku uvázlo'+(ac&&ac.state!=='running'?' (zvuk uspaný)':'')));
+    },15000);
+    const ok=b=>{ if(done)return; done=true; clearTimeout(k);
+                  b?res(b):rej(new Error('prázdný zvuk')); };
+    const bad=()=>{ if(done)return; done=true; clearTimeout(k);
+                    rej(new Error('zvuk se nepodařilo dekódovat')); };
+    try{
+      const p=ac.decodeAudioData(ab,ok,bad);
+      if(p&&p.then)p.then(ok,bad);
+    }catch(e){ if(!done){done=true; clearTimeout(k); rej(e);} }
+  });
 }
 function playBuffer(buf,fx){
   return new Promise(res=>{
@@ -1093,7 +1127,18 @@ function playBuffer(buf,fx){
         s.connect(g); g.connect(acDry); g.connect(acWet);
       }else{ s.connect(acDry); s.connect(acWet); }
       curSrc=s; curDone=res;
-      s.onended=()=>{ if(curSrc===s){curSrc=null;curDone=null;} res(); };
+      /* `onended` is the normal way out, but it never fires if the context is
+         not actually running — and then the reader waits on this promise for
+         ever and the story stops dead with no error. The clip's own length is
+         known, so a timer a little past it is a safe floor. Same failure as
+         invariant 14, from the other direction. */
+      const secs=(buf&&buf.duration||0)/(s.playbackRate.value||1);
+      const guard=setTimeout(()=>{
+        if(curSrc===s){curSrc=null;curDone=null;}
+        res();
+      },Math.ceil(secs*1000)+2500);
+      s.__guard=guard;
+      s.onended=()=>{ clearTimeout(guard); if(curSrc===s){curSrc=null;curDone=null;} res(); };
       s.start();
     }catch(e){ res(); }
   });
@@ -1134,7 +1179,7 @@ async function cloudSpeak(text,who,hostId){
         const before=k>0?rs[k-1].t:(i>0?cls[i-1].t:'');
         const p=cloudClip(czechSay(r.t),who.sex,set.rate,set.pitch+wob,
             before?czechSay(before):'')
-          .then(ab=>ac.decodeAudioData(ab.slice(0)));
+          .then(ab=>decodeAudio(ab.slice(0)));
         p.catch(()=>{});           /* a clause fetched ahead and never reached
                                       must not surface as an unhandled rejection;
                                       awaiting it still throws where we do await */
@@ -1752,17 +1797,25 @@ $('ttsTest').onclick=async()=>{
   /* Turning one route on turns the other off, so the badge can never be in two
      minds about who is speaking. */
   const keep=tts; tts={url:url,key:'',vf:'',vm:'',nf:'',nm:''};
+  /* Which step we got to, so a failure names itself instead of leaving a
+     spinner turning. Each stage has its own limit underneath, but this says
+     where to look when one of them is reached. */
+  let stage='spojení s relay';
   try{
     const ab=await cloudClip('Zkouška hlasu. Tohle je Vlasta.','f',0,0,'');
-    const buf=await ac.decodeAudioData(ab.slice(0));
+    stage='dekódování zvuku ('+Math.round(ab.byteLength/1024)+' kB přišlo)';
+    const buf=await decodeAudio(ab.slice(0));
+    stage='přehrání ('+buf.duration.toFixed(1)+' s, zvuk '+(ac?ac.state:'chybí')+')';
     await playBuffer(buf,{wet:.1,speed:1});
     lsSet(LS_TTS,tts); engineUsed='cloud';
     $('ttsMsg').innerHTML='<div class="warn ok">Funguje — od teď čte Vlasta a Antonín.</div>';
     buildSettings(); buildVoiceList(); updateBadges();
   }catch(e){
     tts=keep;
-    $('ttsMsg').innerHTML='<div class="warn bad">Relay neodpověděl: '+esc(e.message||'chyba')
-      +'<br>Zkontroluj adresu, nebo jestli na relay sedí klíč a region.</div>';
+    $('ttsMsg').innerHTML='<div class="warn bad">Nepovedlo se při: '+esc(stage)
+      +'<br>'+esc(e.message||'chyba')
+      +'<br>Když relay odpověděl a zvuk nehraje, zkus to znovu — iPhone pouští'
+      +' zvuk jen po ťuknutí.</div>';
   }
 };
 $('ttsOff').onclick=()=>{
@@ -1828,7 +1881,7 @@ async function elSaveAndTest(){
   $('elMsg').innerHTML='<div class="note"><span class="sp"></span>Zkouším hlas…</div>';
   try{
     const ab=await cloudClip('Zkouška hlasu. Takhle se bude číst příběh z karty.',vf?'f':'m',0,0,'');
-    const buf=await ac.decodeAudioData(ab.slice(0));
+    const buf=await decodeAudio(ab.slice(0));
     await playBuffer(buf,{wet:.1,speed:1});
     lsSet(LS_TTS,tts); engineUsed='cloud';
     $('elMsg').innerHTML='<div class="warn ok">Funguje — od teď čte '
