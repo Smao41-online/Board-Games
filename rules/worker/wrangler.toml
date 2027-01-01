@@ -5,3 +5,9 @@ compatibility_flags = ["nodejs_compat"]
 
 # ANTHROPIC_API_KEY is a secret and is NOT written here. Set it once with:
 #   npx wrangler secret put ANTHROPIC_API_KEY
+
+# Optional, and not a secret: route through a Cloudflare AI Gateway instead of
+# calling the API directly, for logging, caching and spend caps. Leave it out
+# to call api.anthropic.com.
+# [vars]
+# ANTHROPIC_BASE_URL = "https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/anthropic"

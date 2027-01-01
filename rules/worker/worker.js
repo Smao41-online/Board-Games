@@ -160,14 +160,26 @@ export default {
     const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
     const key = new Request('https://teach.cache/' + hash, { method: 'GET' });
     const cache = caches.default;
+    /* A hit answers in the same NDJSON the slow path does — one wire format,
+       so the app has one thing to read. Answering a cache hit as plain JSON
+       was a bug: the app would read no `done` line and report no answer. */
     const hit = await cache.match(key);
     if (hit) {
-      const h = new Headers({ ...cors(origin), 'Content-Type': 'application/json' });
+      const h = new Headers({ ...cors(origin),
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Cache-Control': 'no-store' });
       h.set('X-Relay-Cache', 'hit');
       return new Response(hit.body, { headers: h });
     }
 
-    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    /* ANTHROPIC_BASE_URL is optional and not a secret: set it in wrangler.toml
+       to route through a Cloudflare AI Gateway (logging, caching, spend caps)
+       instead of calling the API directly. Left unset, the SDK's own default
+       is used. */
+    const client = new Anthropic({
+      apiKey: env.ANTHROPIC_API_KEY,
+      baseURL: env.ANTHROPIC_BASE_URL || undefined
+    });
 
     /* NDJSON out: a `tick` a second while Claude works, then one final line —
        `done` with the summary, or `error` with why not. */
@@ -178,6 +190,7 @@ export default {
       let ticker = null;
       try {
         const started = Date.now();
+        await w.write(ndjson({ t: 'tick', s: 0 }));   /* first byte straight away */
         ticker = setInterval(() => {
           w.write(ndjson({ t: 'tick', s: Math.round((Date.now() - started) / 1000) }))
             .catch(() => {});
@@ -227,10 +240,11 @@ export default {
             out: msg.usage.output_tokens || 0
           }
         });
-        ctx.waitUntil(cache.put(key, new Response(out, {
-          headers: { 'Content-Type': 'application/json',
+        const done = ndjson({ t: 'done', body: out });
+        ctx.waitUntil(cache.put(key, new Response(done, {
+          headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8',
                      'Cache-Control': 'public, max-age=2592000' } })));
-        await w.write(ndjson({ t: 'done', body: out }));
+        await w.write(done);
       } catch (err) {
         if (ticker) clearInterval(ticker);
         /* typed first, so the app can say something true about what went wrong */
