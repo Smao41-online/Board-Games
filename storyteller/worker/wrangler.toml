@@ -2,6 +2,14 @@ name = "storyteller-voice"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 
+# The app calls the workers.dev address, so that one stays on. Preview URLs are
+# turned off deliberately: each deployed version would otherwise get its own
+# public hostname pointing at this same Worker, and this Worker holds a key.
+# The origin allowlist in worker.js is the real guard, but an Origin header is
+# forgeable outside a browser, so the fewer public front doors the better.
+workers_dev = true
+preview_urls = false
+
 # AZURE_REGION is not a secret — it is part of the endpoint hostname.
 # Set it to the region the Speech resource was created in. It must match the
 # region the key was issued in, or Azure answers 401 and the app reports the
