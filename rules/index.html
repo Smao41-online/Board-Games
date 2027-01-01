@@ -77,6 +77,8 @@ input::placeholder{color:#5c6672}
 .teach .tjar{margin:0}
 .teach .tjar dt{font-weight:700;margin-top:7px}
 .teach .tjar dd{margin:1px 0 0}
+.aq{font-weight:600;opacity:.75;font-size:.92rem;margin-bottom:8px}
+.ashort{font-size:1.06rem;font-weight:600;margin:0 0 10px}
 .cite{display:inline-block;white-space:nowrap;font-size:11.5px;font-weight:600;
   padding:1px 7px;margin-left:2px;border-radius:999px;vertical-align:1px;
   background:var(--panel2);border:1px solid var(--line);color:var(--dim);
@@ -193,6 +195,8 @@ nav button.on{color:var(--accent)}
     <input type="search" id="q" enterkeyhint="search" autocapitalize="off"
            placeholder="např. poušť, clo, konec hry">
     <div id="scope" style="margin-top:9px"></div>
+    <div id="askBar" style="margin-top:10px"></div>
+    <div id="answer"></div>
     <div id="hits" style="margin-top:12px"></div>
   </section>
 
@@ -356,6 +360,14 @@ const T={
   teachOffline:'Tohle potřebuje připojení. Hotové shrnutí se čte i bez něj.',
   teachWorking:n=>'Čtu pravidla… '+n+' s',
   teachWorkLong:'U delších pravidel to je i minuta. Nech to běžet.',
+  askGo:b=>'Odpovědět z pravidel — '+b,
+  askCost:'Tohle se ptá modelu a stojí to pár haléřů. Hledání výš je zdarma a ukáže ti stránku.',
+  askNoRelay:'Odpovídání potřebuje relay — nastav ho v O aplikaci. Hledat můžeš i tak.',
+  askPickBook:'Vyber jednu hru výš a můžu odpovědět z jejích pravidel.',
+  askWorking:n=>'Hledám to v pravidlech… '+n+' s',
+  askNotCovered:'V pravidlech to není. Radši ti to neřeknu, než abych si to vymyslel.',
+  askMissing:'Co pravidla neříkají:',
+  askAgain:'Zeptat se znovu',
   teachAwake:'Displej držím rozsvícený, dokud to běží.',
   teachKeepOn:'Nech prosím displej rozsvícený — telefon tenhle web uspat nenechá.',
   teachDropped:'Spojení se přerušilo. Zkouším to znovu — odpověď už je nejspíš hotová.',
@@ -373,7 +385,8 @@ const T={
   tCheckAll:'Kontrola hlídá, že slova té věty na dané straně jsou — ne že tam to pravidlo stojí.',
   tCheckSome:n=>n+'× se odkaz nepodařilo ověřit — ty jsou označené a stojí '+
     'za to je na té straně zkontrolovat.',
-  tCheckOff:'Shrnutí je v jiném jazyce než pravidla, takže se dají ověřit '+
+  /* shared by the summary and by a single answer, so it names neither */
+  tCheckOff:'Tohle je v jiném jazyce než pravidla, takže se dají ověřit '+
     'jen čísla a názvy.',
   tBad:'neověřeno',
   tBadElse:n=>'spíš str. '+n,
@@ -490,6 +503,14 @@ const T={
     'without one.',
   teachWorking:n=>'Reading the rulebook… '+n+' s',
   teachWorkLong:'A long rulebook takes a minute or more. Let it run.',
+  askGo:b=>'Answer from the rulebook — '+b,
+  askCost:'This one asks the model and costs a fraction of a penny. The search above is free and shows you the page.',
+  askNoRelay:'Answering needs the relay — set it under About. Searching works without it.',
+  askPickBook:'Pick one game above and I can answer from its rulebook.',
+  askWorking:n=>'Looking it up in the rulebook… '+n+' s',
+  askNotCovered:'The rulebook does not cover this. I would rather not tell you than make it up.',
+  askMissing:'What the rulebook does not say:',
+  askAgain:'Ask again',
   teachAwake:'Holding the screen on until this finishes.',
   teachKeepOn:'Please keep the screen on — this phone will not let the page hold it.',
   teachDropped:'The connection dropped. Trying again — the answer is probably already written.',
@@ -505,7 +526,7 @@ const T={
   tCheckAll:'The check is that the words are on that page, not that the rule is.',
   tCheckSome:n=>n+' could not be checked — those are marked, and worth a look '+
     'on the page itself.',
-  tCheckOff:'The summary is in a different language from the rulebook, so only '+
+  tCheckOff:'This is in a different language from the rulebook, so only '+
     'numbers and names can be checked.',
   tBad:'unchecked',
   tBadElse:n=>'p. '+n+'?',
@@ -1025,10 +1046,11 @@ async function runTeach(){
    English sentence — so there only the numbers and the names the model kept
    are checkable, and where too little is left the reference is reported as
    unchecked rather than wrongly flagged. */
-function teachChecker(){
-  const folded=cur.pages.map(p=>' '+PDFText.fold(
+function teachChecker(bk,alang){
+  bk=bk||cur;
+  const folded=bk.pages.map(p=>' '+PDFText.fold(
     (p.lines||[]).map(l=>l.t).join(' '))+' ');
-  const same=(cur.lang||'')===(cur.teach&&cur.teach.lang||UI);
+  const same=(bk.lang||'')===(alang||(bk.teach&&bk.teach.lang)||UI);
   const tokens=txt=>{
     const out=new Set();
     if(same){
@@ -1154,8 +1176,208 @@ function buildScope(){
   $('scope').innerHTML=`<span class="badge ${scopeId?'':'on'}" data-s="">${t('searchAll')}</span>`+
     shelf.map(b=>`<span class="badge ${scopeId===b.id?'on':''}" data-s="${esc(b.id)}">${esc(b.title)}</span>`).join('');
   $('scope').querySelectorAll('[data-s]').forEach(n=>n.onclick=()=>{
-    scopeId=n.dataset.s; buildScope(); runSearch();
+    scopeId=n.dataset.s; buildScope(); buildAskBar(); runSearch();
   });
+}
+
+/* ===================== answering a typed question =====================
+   Invariant 2, the other half of it. Searching is instant, free and needs no
+   key, and it is still the first thing offered: it shows you the page and you
+   read the rule yourself. This answers the question in the app's own words
+   instead, and it is the second model call in the app — so, exactly like the
+   summary, it happens on a tap and never on its own.
+
+   It needs one book. Searching spans the shelf; an answer cannot, because
+   "can I do this twice" has a different answer in every game. With the shelf
+   scoped to everything the bar says so rather than guessing which book was
+   meant.
+
+   What matters most here is the honest "the rulebook does not say". The model
+   is told to answer that plainly and is given somewhere for the question to
+   go next — BoardGameGeek, which is where a question a rulebook does not
+   settle has always gone. An answer is kept on the book's record, so asking
+   the same thing twice is free and works offline, and a question asked in a
+   previous game is still there. */
+let asking=false, askBook=null;
+const ASK_KEEP=20;            /* questions kept per book */
+
+function askedBefore(bk,q){
+  const f=PDFText.fold(q);
+  return (bk&&bk.asks||[]).find(a=>PDFText.fold(a.q)===f&&a.lang===UI)||null;
+}
+
+function buildAskBar(){
+  const bar=$('askBar'); if(!bar)return;
+  const q=$('q').value.trim();
+  if(q.length<3){bar.innerHTML='';return;}
+  if(!relayUrl()){
+    bar.innerHTML=`<div class="note dim">${t('askNoRelay')}</div>`;return;}
+  if(!scopeId){
+    bar.innerHTML=`<div class="note dim">${t('askPickBook')}</div>`;return;}
+  const b=shelf.find(x=>x.id===scopeId);
+  if(!b){bar.innerHTML='';return;}
+  bar.innerHTML=`<div class="acts"><button class="btn" id="askGo"${asking?' disabled':''}>${
+    t('askGo')(b.title)}</button></div>`+
+    `<div class="note dim" style="margin-top:6px">${t('askCost')}</div>`;
+  $('askGo').onclick=()=>runAsk();
+}
+
+async function runAsk(force){
+  if(asking)return;
+  const q=$('q').value.trim();
+  if(q.length<3||!scopeId)return;
+  const url=relayUrl(); if(!url)return;
+  const box=$('answer');
+  /* before any await, or iOS will not grant it (invariant 3) */
+  takeWake();
+
+  const rec=await idbGet(scopeId);
+  if(!rec||!rec.pages||!rec.pages.length){dropWake();return;}
+  askBook=rec;
+
+  /* asked before, in this language: it is the phone's already */
+  const had=!force&&askedBefore(rec,q);
+  if(had){dropWake(); box.innerHTML=askCard(had,rec); return;}
+
+  if(!navigator.onLine){
+    dropWake();
+    box.innerHTML=`<div class="card"><div class="warn bad">${t('teachOffline')}</div></div>`;
+    return;
+  }
+
+  asking=true; buildAskBar();
+  const t0=Date.now();
+  let again=false;
+  const tick=n=>{box.innerHTML=
+    `<div class="card"><div class="note"><span class="sp"></span>${t('askWorking')(n)}<br>
+       <span class="dim">${wakeOk?t('teachAwake'):t('teachKeepOn')}</span>${
+         again?`<br><span class="dim">${t('teachDropped')}</span>`:''}</div></div>`;};
+  tick(0);
+  const timer=setInterval(()=>tick(Math.round((Date.now()-t0)/1000)),1000);
+  const done=()=>{clearInterval(timer);dropWake();asking=false;buildAskBar();};
+  const fail=why=>{
+    done();
+    box.innerHTML=`<div class="card"><div class="warn bad"><b>${t('teachFailed')}</b><br>${
+      esc(why)}</div><div class="acts" style="margin-top:8px">`+
+      `<button class="btn" id="askRetry">${t('teachRetry')}</button>`+
+      `<button class="btn" id="askBgg">${t('tryBgg')}</button></div></div>`;
+    $('askRetry').onclick=()=>runAsk(true);
+    $('askBgg').onclick=()=>bgg(rec.id);
+  };
+
+  const attempt=async()=>{
+    const res=await fetch(url,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        mode:'ask', question:q, lang:UI, title:rec.title,
+        pages:rec.pages.map(p=>({n:p.n,text:paraTexts(p).join('\n\n')}))
+      })});
+    if(!res.ok||!res.body){
+      let why=res.status+'';
+      try{const j=await res.json();why=(j.detail||j.error||why);}catch(e){}
+      return {err:why};
+    }
+    const rd=res.body.getReader(), dec=new TextDecoder();
+    let buf='', out=null, err=null;
+    for(;;){
+      const {value,done:fin}=await rd.read();
+      if(fin)break;
+      buf+=dec.decode(value,{stream:true});
+      let i;
+      while((i=buf.indexOf('\n'))>=0){
+        const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+        if(!line)continue;
+        let m; try{m=JSON.parse(line);}catch(e){continue;}
+        if(m.t==='tick')tick(m.s);
+        else if(m.t==='done')out=JSON.parse(m.body);
+        else if(m.t==='error')err=m.detail||m.code;
+      }
+    }
+    if(!out&&!err)return {cut:true};
+    return {out:out,err:err};
+  };
+
+  try{
+    /* the same sleep-survives-it retry as the summary, for the same reason */
+    let r;
+    try{ r=await attempt(); }catch(e){ r={cut:true}; }
+    if(r.cut){
+      again=true; tick(Math.round((Date.now()-t0)/1000));
+      try{ r=await attempt(); }catch(e){ r={err:e&&e.message||String(e)}; }
+      if(r.cut)r={err:t('teachCut')};
+    }
+    if(r.err||!r.out||!r.out.ask){fail(r.err||'no answer');return;}
+
+    const entry={q:q,at:Date.now(),lang:UI,model:r.out.model||'',
+                 usage:r.out.usage||null,data:r.out.ask};
+    rec.asks=[entry].concat((rec.asks||[]).filter(a=>
+      !(PDFText.fold(a.q)===PDFText.fold(q)&&a.lang===UI))).slice(0,ASK_KEEP);
+    try{await idbPut(rec);}catch(e){}   /* the answer still shows if it cannot be kept */
+    done();
+    box.innerHTML=askCard(entry,rec);
+  }catch(e){ fail(e&&e.message||String(e)); }
+}
+
+/* The card. `covered` decides the shape of it, and that is the point: a "no"
+   must not look like a thin "yes". Every cited page is checked against the
+   app's own reading of the book, exactly as the summary's are — and it proves
+   the same limited thing, that the words are on that page, not that the rule
+   is. */
+function askCard(entry,bk){
+  const d=entry.data||{}, chk=teachChecker(bk,entry.lang);
+  let seen=0,bad=0,off=0;
+  const cite=(text,page)=>{
+    const n=Math.round(Number(page)||0);
+    if(!n||n<1||n>bk.pages.length)return '';
+    const r=chk(text,n); seen++;
+    if(r.state==='off'){off++;return `<span class="cite" data-p="${n}">${t('tPage')(n)}</span>`;}
+    if(r.state==='ok')return `<span class="cite" data-p="${n}">${t('tPage')(n)}</span>`;
+    bad++;
+    return `<span class="cite warnx" data-p="${n}">${t('tPage')(n)} · ${
+      r.page?t('tBadElse')(r.page):t('tBad')}</span>`;
+  };
+  const cov=d.covered==='no'?'no':(d.covered==='partly'?'partly':'yes');
+  const parts=(d.answer||[]).filter(x=>x&&x.text);
+
+  const head=cov==='no'
+    ? `<div class="warn">${t('askNotCovered')}</div>`
+    : `<p class="ashort">${esc(d.short||'')}</p>`;
+  const body=parts.length
+    ? `<ul class="tlist">`+parts.map(x=>
+        `<li>${esc(x.text)} ${cite(x.text,x.page)}</li>`).join('')+`</ul>`
+    : '';
+  const miss=d.missing
+    ? `<div class="note" style="margin-top:10px"><b>${t('askMissing')}</b> ${esc(d.missing)}</div>`
+    : '';
+  const toBgg=(cov!=='yes')
+    ? `<div class="acts" style="margin-top:10px"><button class="btn" id="askBgg2">${
+        t('tryBgg')}</button></div>`:'';
+
+  const u=entry.usage||{};
+  const when=new Date(entry.at).toLocaleDateString(UI==='cs'?'cs':'en-GB');
+  const foot=seen
+    ? `<div class="note dim" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">`+
+      `${t('tChecked')(seen-bad,seen)} `+(bad?t('tCheckSome')(bad):t('tCheckAll'))+
+      (off?' '+t('tCheckOff'):'')+
+      `<br>${t('tDisclaim')}<br>${t('tWhen')(when,esc(entry.model||''))}`+
+      (u.in?' · '+t('tTokens')(u.in,u.out||0):'')+`</div>`
+    : `<div class="note dim" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px">`+
+      `${t('tWhen')(when,esc(entry.model||''))}</div>`;
+
+  setTimeout(()=>{
+    document.querySelectorAll('#answer .cite').forEach(n=>n.onclick=()=>{
+      openBook(bk.id,+n.dataset.p,'');
+    });
+    const g=$('askBgg2'); if(g)g.onclick=()=>bgg(bk.id);
+    const a=$('askAgain'); if(a)a.onclick=()=>runAsk(true);
+  },0);
+
+  const other=(entry.lang&&entry.lang!==UI)
+    ? `<div class="warn" style="margin-bottom:9px">${t('teachOther')}</div>`:'';
+  return other+`<div class="card teach"><div class="aq">${esc(entry.q)}</div>`+
+    head+body+miss+toBgg+foot+
+    `<div class="acts" style="margin-top:10px"><button class="btn" id="askAgain">${
+      t('askAgain')}</button></div></div>`;
 }
 
 const tokensOf=q=>fold(q).split(/[^a-z0-9]+/).filter(w=>w.length>2);
@@ -1204,7 +1426,7 @@ function snippet(line,toks,phrase){
 }
 
 let searchT=null;
-$('q').oninput=()=>{clearTimeout(searchT);searchT=setTimeout(runSearch,220);};
+$('q').oninput=()=>{clearTimeout(searchT);searchT=setTimeout(runSearch,220);buildAskBar();};
 $('q').onsearch=runSearch;
 
 async function runSearch(){
