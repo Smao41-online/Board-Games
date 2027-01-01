@@ -156,13 +156,43 @@ highlight stays per-clause.
     reserved." + data)`, but the 16-hex half is a genuine custom digest. That
     route was investigated and **not** built: it is circumvention, it is
     GPL-3.0, and it cannot be tested from this sandbox.
+29. **The cloud path can hang where Piper cannot, because it decodes an MP3**
+    and Piper builds its buffer from raw samples. That is exactly why Jirka
+    worked on a phone where Vlasta silently never arrived, and it cost an
+    evening to find because every other suspect — relay, key, region, origin,
+    service worker — was innocent. `decodeAudioData` fails two silent ways on
+    Safari: older iOS has only the callback form and returns `undefined` from
+    the promise-style call, so the caller plays nothing; and a **suspended
+    context defers decoding without ever settling**. `decodeAudio()` wires up
+    both the callbacks and the promise, takes whichever answers first, and
+    keeps a timer under it. `playBuffer` resolves from a guard timer as well
+    as `onended`, for the same reason from the other side (see 14), and
+    `cloudClip`'s abort timer covers **reading the body**, not just the
+    headers — clearing it when `fetch` resolves leaves `arrayBuffer()`
+    unbounded. **Every await the reader sits on needs a floor under it**: a
+    spinner with no limit is a bug even when the request itself is fine.
+30. **Make a failing step name itself.** The voice test now reports which
+    stage it reached — `spojení s relay`, `dekódování zvuku (24 kB přišlo)`,
+    `přehrání (4.1 s, zvuk suspended)`. That one change turned an
+    undiagnosable spinner into a one-tap answer, and it is what separated "the
+    relay is broken" from "this phone will not decode". Do the same for any
+    multi-stage thing the user has to wait on.
 
-## The user's own setup, as of the Azure round
+## The user's own setup — Azure is live and working
 
-- **Azure is active** — the earlier refusals (`AADSTS90123`, then `AADSTS50020`
-  "account does not exist in tenant") were fixed by going through **Try Azure
-  for free**, which is what mints a tenant; a personal Microsoft account signed
-  into the portal has none, and Microsoft documents that as expected.
+- **Vlasta and Antonín read on the user's phone.** The relay is deployed at
+  `https://storyteller-voice.rulecoach.workers.dev`, Speech resource on **F0**
+  in **centralus**, and both voices were confirmed working end to end. The
+  earlier refusals (`AADSTS90123`, then `AADSTS50020` "account does not exist
+  in tenant") were fixed by going through **Try Azure for free**, which is what
+  mints a tenant; a personal Microsoft account signed into the portal has none,
+  and Microsoft documents that as expected.
+- **Diagnosing the relay from here needs the Worker's host allowed**
+  (`storyteller-voice.rulecoach.workers.dev`, already on the environment). A
+  `GET` returns its banner and a `POST` with `Origin:
+  https://smao41-online.github.io` returns real MP3 — that one call settles
+  whether a voice problem is Azure's end or the phone's, and it is the first
+  thing to try next time.
 - **The trial clock is 30 days, not 12 months.** `F0` is a *pricing tier*, not a
   promotional allowance, so it costs nothing and never touches the $200 — but
   Microsoft disables *the whole subscription* when the credit expires at day 30
