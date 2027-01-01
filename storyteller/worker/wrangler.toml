@@ -3,9 +3,12 @@ main = "worker.js"
 compatibility_date = "2026-11-01"
 
 # AZURE_REGION is not a secret — it is part of the endpoint hostname.
-# Set it to the region the Speech resource was created in, e.g. westeurope.
+# Set it to the region the Speech resource was created in. It must match the
+# region the key was issued in, or Azure answers 401 and the app reports the
+# key as wrong. "Keys and Endpoint" in the portal shows it as Location/Region,
+# one lowercase word.
 [vars]
-AZURE_REGION = "westeurope"
+AZURE_REGION = "centralus"
 
 # AZURE_KEY is a secret and is NOT written here. Set it once with:
 #   npx wrangler secret put AZURE_KEY

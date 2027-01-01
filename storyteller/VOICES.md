@@ -123,7 +123,9 @@ file in `worker/`, free, deployed once.
    what you are here for. If step 3 offers you no Free tier, back out — you
    have the wrong resource type.
 3. On the form:
-   - Region: **West Europe** (closest; any region works, note which you picked)
+   - Region: any that works for your account — this project is on **Central US**,
+     because West Europe would not pass sign-up checks. Note which you picked;
+     the key is only valid for its own region.
    - Name: anything, e.g. `storyteller-speech`
    - **Pricing tier: Free F0** ← the important one. F0 caps at 500,000
      characters a month and then simply refuses until the month turns over.
@@ -142,7 +144,7 @@ sitting beside the first.
 ```bash
 cd storyteller/worker
 
-# if the region is not westeurope, change it in wrangler.toml first
+# wrangler.toml is already set to centralus — change it only if yours differs
 npx wrangler login          # opens the browser, free account is enough
 npx wrangler secret put AZURE_KEY    # paste KEY 1 when asked, press enter
 npx wrangler deploy
