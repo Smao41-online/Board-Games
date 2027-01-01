@@ -64,14 +64,37 @@ npx wrangler dev --var BASE_URL:http://127.0.0.1:8799 --var GEMINI_API_KEY:anyth
 logs, caching and a spend cap; the commented line in `wrangler.toml` is the
 shape.
 
+### Checking the key landed, for nothing
+
+The key check runs before the rulebook is looked at, so a deliberately empty
+request says which without ever reaching the model:
+
+```bash
+curl -s -X POST -H 'Origin: https://smao41-online.github.io' \
+  -H 'Content-Type: application/json' \
+  --data '{"lang":"cs","pages":[{"n":1,"text":"x"}]}' \
+  https://rules-coach-teach.<your-subdomain>.workers.dev
+```
+
+`{"error":"too-little-text"}` means the key is there and the relay is ready.
+`{"error":"not-configured"}` means it is not — run `npx wrangler secret put
+GEMINI_API_KEY` and deploy again. Neither spends a token. `wrangler deploy`
+also lists a `Secret` binding next to `env.PROVIDER` once a key is set; if the
+bindings list shows only `PROVIDER`, there is no key.
+
 ### Why there are no SDKs
 
 Both providers are plain `fetch`. The official SDKs were tried first and were
 a mistake here: 2.5 MB of JavaScript, parsed on every cold start, to send one
 request and read one stream. A Worker gets a small budget of CPU time to
 evaluate its own code before it is allowed to serve anything, and two bundled
-SDKs is how you spend all of it on nothing — the first real deploy failed on
-it. Written with `fetch` the whole relay uploads as 16 KiB.
+SDKs is how you spend all of it on nothing. Written with `fetch` the whole
+relay uploads as 16 KiB.
+
+(For the record, the first deploy failed for an unrelated reason — an
+unverified email on the Cloudflare account — and the size was a wrong guess at
+the cause, made from a truncated error message. The rewrite stands on its own
+merits; it was not the fix for that.)
 
 ### If the model name is wrong
 

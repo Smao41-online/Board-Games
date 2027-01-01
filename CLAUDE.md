@@ -84,9 +84,12 @@ app's own words is still not built.
   leaving it in someone's conversation history is not ours to do.
 - **The relay calls `fetch`, not an SDK.** Both SDKs were tried and both came
   out: 2.5 MB of JavaScript parsed on every cold start to send one request and
-  read one stream, which is how the first real deploy died — a Worker gets a
-  small CPU budget to evaluate its own code before it may serve anything, and
-  two bundled SDKs spends all of it on nothing. `storyteller/worker/worker.js`
+  read one stream. A Worker gets a small CPU budget to evaluate its own code
+  before it may serve anything, and two bundled SDKs spends all of it on
+  nothing. (This was blamed for the first deploy failing. It was not the
+  cause — that was an unverified email on the Cloudflare account, diagnosed
+  wrongly from a truncated error. The rewrite earns its place anyway; do not
+  repeat the inference.) `storyteller/worker/worker.js`
   calls Azure with `fetch` and was the pattern to copy from the start. The
   relay is now 16 KiB and `npm install` fetches only wrangler. The cost is
   ours: `events()` reassembles the SSE by hand, so it is tested against a stub
