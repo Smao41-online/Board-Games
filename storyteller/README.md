@@ -108,9 +108,17 @@ the three, free at the volume a game night uses, but they need a Microsoft
 account that can create an Azure subscription (and a Cloudflare Worker to hold
 the key, because a shareable page cannot). **See [VOICES.md](VOICES.md)**.
 
-With both set up the app takes Azure when there is signal and the voices in
-the phone when there is not. With neither, Zuzana. The badge always names who
-actually read.
+**A voice from ElevenLabs** — the second route to a real one, and the one that
+needs no Microsoft and no relay at all. Their API answers a browser directly,
+so the app calls it from the phone with a key you paste into Settings; the key
+stays in that phone and never reaches the shared page. You pick which of the
+account's voices reads ♀ and which reads ♂. Free is about 10,000 characters a
+month, roughly sixty cards, and the app drops back to the phone's voice when
+they run out. **See [VOICES.md](VOICES.md)**.
+
+With any of them set up the app takes the neural voice when there is signal and
+the voices in the phone when there is not. With none, Zuzana. The badge always
+names who actually read — including the ElevenLabs voice by its own name.
 
 With a neural engine the app also:
 
@@ -131,6 +139,7 @@ With a neural engine the app also:
 | Speaking, Jirka / Kasandra | ~63 MB each, once, then never again |
 | Speaking an English title | never, it is the phone's own English voice |
 | Speaking, Azure voices | the first time a clause is read; cached after that |
+| Speaking, ElevenLabs voice | the first time a clause is read; cached after that |
 
 Translation tries three free services in turn — MyMemory, Lingva, then Google
 through a relay — and falls back to reading the original aloud if all three are
