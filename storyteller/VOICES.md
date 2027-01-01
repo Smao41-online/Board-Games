@@ -141,14 +141,35 @@ the same three commands on the same Cloudflare account — `wrangler` is already
 logged in, so you can skip `wrangler login` and this is simply a second Worker
 sitting beside the first.
 
+> **Paste these one at a time, and never with a `#` comment on the line.**
+> macOS ships zsh, and an *interactive* zsh does not treat `#` as a comment
+> unless `interactive_comments` is set — so a trailing comment becomes
+> arguments. `cd somewhere # note` fails with *"too many arguments"* and
+> **leaves you in the directory you were already in**, after which the next
+> `wrangler deploy` deploys whatever Worker *that* directory holds. That is
+> how Rules coach once got redeployed instead of this one. Brackets are worse
+> still: `(press enter)` parses as a glob qualifier and errors with
+> *"unknown file attribute"*.
+
+The clone already has `centralus` in `wrangler.toml`; change it only if your
+resource is somewhere else. Then, from the repository root:
+
 ```bash
 cd storyteller/worker
-
-# wrangler.toml is already set to centralus — change it only if yours differs
-npx wrangler login          # opens the browser, free account is enough
-npx wrangler secret put AZURE_KEY    # paste KEY 1 when asked, press enter
+pwd
+npx wrangler secret put AZURE_KEY
 npx wrangler deploy
 ```
+
+`pwd` is there as a checkpoint — it must end in `storyteller/worker` before you
+go on. `secret put` then waits for the key; paste it and press enter, and
+nothing is echoed. You do not need `wrangler login` if you have deployed any
+Worker on this machine before.
+
+**Check the deploy output names `storyteller-voice`.** If it says anything
+else, you were in the wrong directory and have just redeployed another Worker;
+see the note above. Running `npx wrangler deploy --cwd <path-to>/storyteller/worker`
+from anywhere is the way to make that impossible.
 
 The last command prints the address:
 
