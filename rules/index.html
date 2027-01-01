@@ -356,6 +356,10 @@ const T={
   teachOffline:'Tohle potřebuje připojení. Hotové shrnutí se čte i bez něj.',
   teachWorking:n=>'Čtu pravidla… '+n+' s',
   teachWorkLong:'U delších pravidel to je i minuta. Nech to běžet.',
+  teachAwake:'Displej držím rozsvícený, dokud to běží.',
+  teachKeepOn:'Nech prosím displej rozsvícený — telefon tenhle web uspat nenechá.',
+  teachDropped:'Spojení se přerušilo. Zkouším to znovu — odpověď už je nejspíš hotová.',
+  teachCut:'Spojení se přerušilo dvakrát. Zkus to prosím znovu s rozsvíceným displejem.',
   teachFailed:'Nepovedlo se to.',
   teachRetry:'Zkusit znovu',
   /* the headings of the card */
@@ -486,6 +490,10 @@ const T={
     'without one.',
   teachWorking:n=>'Reading the rulebook… '+n+' s',
   teachWorkLong:'A long rulebook takes a minute or more. Let it run.',
+  teachAwake:'Holding the screen on until this finishes.',
+  teachKeepOn:'Please keep the screen on — this phone will not let the page hold it.',
+  teachDropped:'The connection dropped. Trying again — the answer is probably already written.',
+  teachCut:'The connection dropped twice. Try again with the screen kept on.',
   teachFailed:'That did not work.',
   teachRetry:'Try again',
   tGoal:'What you are doing', tSetup:'Setting up', tFlow:'How the game runs',
@@ -859,6 +867,38 @@ const relayUrl=()=>{try{return localStorage.getItem(RELAY_KEY)||'';}catch(e){ret
 
 let teaching=false;
 
+/* ---------- keeping the screen awake while the relay works ----------
+   The summary takes a minute or more and the phone locks itself in the
+   middle of it, which drops the connection. A page cannot touch iOS's
+   Auto-Lock setting — Apple exposes no such API, and nothing here is a
+   setting that would need putting back — but it can ask to hold the screen
+   on while the work runs, which is what the Screen Wake Lock API is for
+   (Safari 16.4 and up, which is this app's floor).
+   Invariant 3: iOS grants a gated API inside a tap and not after an `await`,
+   so request() must be *called* in the same task as the click. takeWake() is
+   async but the call it makes is not deferred, so calling it at the top of
+   runTeach() — before anything is awaited — is what keeps the grant.
+   iOS drops the lock whenever the page is hidden, so it is taken again when
+   the page comes back, and released the moment the work ends. */
+let wake=null, wakeOk=false;
+function takeWake(){
+  if(!('wakeLock'in navigator)||wake)return Promise.resolve(!!wake);
+  let pr;
+  try{pr=navigator.wakeLock.request('screen');}catch(e){return Promise.resolve(false);}
+  return pr.then(l=>{
+    wake=l; wakeOk=true;
+    l.addEventListener('release',()=>{wake=null;wakeOk=false;});
+    return true;
+  },()=>false);
+}
+function dropWake(){
+  if(wake){try{wake.release();}catch(e){}}
+  wake=null; wakeOk=false;
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&teaching&&!wake)takeWake();
+});
+
 function buildTeach(){
   const head=$('teachHead'), body=$('teachBody');
   if(!cur){
@@ -891,21 +931,31 @@ async function runTeach(){
   if(!navigator.onLine){body.innerHTML=`<div class="warn bad">${t('teachOffline')}</div>`;return;}
 
   teaching=true; buildTeach();
+  /* before any await, or iOS will not grant it (invariant 3) */
+  takeWake();
   const t0=Date.now();
+  let again=false;
   const tick=n=>{body.innerHTML=
     `<div class="note"><span class="sp"></span>${t('teachWorking')(n)}<br>
-       <span class="dim">${t('teachWorkLong')}</span></div>`;};
+       <span class="dim">${t('teachWorkLong')}</span><br>
+       <span class="dim">${wakeOk?t('teachAwake'):t('teachKeepOn')}</span>${
+         again?`<br><span class="dim">${t('teachDropped')}</span>`:''}</div>`;};
   tick(0);
   const timer=setInterval(()=>tick(Math.round((Date.now()-t0)/1000)),1000);
 
   const fail=(why)=>{
+    dropWake();
     body.innerHTML=`<div class="warn bad"><b>${t('teachFailed')}</b><br>${esc(why)}</div>`+
       `<div class="acts" style="margin-top:8px"><button class="btn" id="teachRetry">${
         t('teachRetry')}</button></div>`;
     $('teachRetry').onclick=runTeach;
   };
 
-  try{
+  /* One attempt: the request, then the NDJSON stream. The ticks are what
+     keeps a minute-long request from dying quietly. Returns {out, err}, or
+     {cut:true} when the stream simply ended without saying how it went —
+     which is what a phone going to sleep mid-request looks like from here. */
+  const attempt=async()=>{
     const res=await fetch(url,{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
@@ -915,10 +965,8 @@ async function runTeach(){
     if(!res.ok||!res.body){
       let why=res.status+'';
       try{const j=await res.json();why=(j.detail||j.error||why);}catch(e){}
-      clearInterval(timer); teaching=false; buildTeach(); fail(why); return;
+      return {err:why, hard:true};
     }
-    /* NDJSON: a tick a second while the relay waits, then one final line. The
-       ticks are what keeps a minute-long request from dying quietly. */
     const rd=res.body.getReader(), dec=new TextDecoder();
     let buf='', out=null, err=null;
     for(;;){
@@ -935,12 +983,33 @@ async function runTeach(){
         else if(m.t==='error')err=m.detail||m.code;
       }
     }
+    if(!out&&!err)return {cut:true};
+    return {out:out, err:err};
+  };
+
+  try{
+    /* A dropped stream is retried once, and only a dropped one: a refused key
+       or a used-up allowance will say the same thing twice. The retry is
+       normally free and immediate, because the relay keeps each answer by
+       content for a month — so the second request is answered from its cache
+       rather than by the model. */
+    let r;
+    try{ r=await attempt(); }
+    catch(e){ r={cut:true, why:e&&e.message||String(e)}; }
+    if(r.cut){
+      again=true; tick(Math.round((Date.now()-t0)/1000));
+      try{ r=await attempt(); }
+      catch(e){ r={err:e&&e.message||String(e)}; }
+      if(r.cut)r={err:t('teachCut')};
+    }
+    const out=r.out, err=r.err;
     clearInterval(timer);
     if(err||!out||!out.teach){teaching=false; buildTeach(); fail(err||'no answer'); return;}
 
     cur.teach={at:Date.now(),lang:UI,model:out.model||'',usage:out.usage||null,
       data:out.teach};
     try{await idbPut(cur);}catch(e){}           /* the card still shows if it cannot be kept */
+    dropWake();
     teaching=false; buildTeach();
   }catch(e){
     clearInterval(timer); teaching=false; buildTeach();

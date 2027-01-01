@@ -108,6 +108,23 @@ app's own words is still not built.
   every failure and the phone got a bare "relay" for a used-up free allowance.
   The SDKs are gone now and `classify()` reads the number off a `fetch`
   response instead, which is the same lesson from the other side.
+- **A page cannot change the phone's settings; it can ask to hold the screen.**
+  The owner's report was that the summary stops if the phone is not kept
+  awake, and the ask was to change iOS's Auto-Lock for the duration and put it
+  back. There is no such API and there never has been — so nothing is changed
+  and nothing needs restoring. What exists is the Screen Wake Lock API
+  (Safari 16.4, which is the floor), and `takeWake()` asks for it **inside the
+  tap**, before any `await`, or iOS does not grant it (invariant 3). iOS drops
+  the lock whenever the page is hidden, so it is taken again on
+  `visibilitychange`, and released the moment the work ends or fails.
+  The lock is not enough on its own, because it can be refused and because
+  locking the phone by hand still suspends the page. From the page, a
+  suspended request does not look like an error: **the stream just ends, with
+  no `done` and no `error`**. So a stream that ends saying nothing is retried
+  once, and only that case — a refused key says the same thing twice. The
+  retry is normally free and instant: the relay keeps each answer by content
+  for a month, so the second request is answered from its cache rather than by
+  the model. `teachCut` is what the owner sees if it happens twice.
 - **The summary cites, and the citation is checked.** Invariant 2 says cite or
   disclaim, and a page number nobody verifies is not a citation. The Worker's
   schema makes `page` required on every claim; `teachChecker()` in the app then
@@ -247,7 +264,7 @@ app's own words is still not built.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 133 assertions.
+  the repo and runs both suites. 138 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with

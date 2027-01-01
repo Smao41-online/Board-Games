@@ -532,6 +532,54 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   await pg.waitForSelector('#teachBody .teach', { timeout: 15000 });
   ok(calls === 1, 'after a reload the summary is read from the phone, not rewritten');
 
+  /* ---------- 9c. the screen stays on, and a cut stream is retried ----------
+     The phone locking itself mid-request is what the owner actually hit, and
+     from the page it does not look like an error: the stream simply ends,
+     with no `done` and no `error` to report. A page cannot touch iOS's
+     Auto-Lock — Apple exposes no such API — so it asks for a screen wake lock
+     instead, inside the tap (invariant 3). That can still be refused, so a
+     stream that ends saying nothing is tried once more rather than reported
+     as a failure; the relay keeps each answer by content for a month, so the
+     second request is normally answered from its cache. */
+  console.log('\n# keeping the screen on, and surviving a sleep');
+  await pg.evaluate(() => {
+    window.__wake = { asked: 0, released: 0 };
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+      request() {
+        window.__wake.asked++;
+        return Promise.resolve({
+          release() { window.__wake.released++; return Promise.resolve(); },
+          addEventListener() {}
+        });
+      }
+    } });
+  });
+
+  /* the first attempt ends after one tick and says nothing more: a sleep */
+  let cut = 0;
+  await ctx.route('**/teach-relay', async r => {
+    if (cut === 0) { cut++; calls++;
+      return r.fulfill({ status: 200, contentType: 'application/x-ndjson',
+        body: JSON.stringify({ t: 'tick', s: 1 }) + '\n' }); }
+    return r.fallback();
+  });
+
+  await pg.evaluate(() => { cur.teach = null; buildTeach(); });
+  await pg.waitForSelector('#teachGo');
+  await pg.click('#teachGo');
+  await pg.waitForSelector('#teachBody .teach', { timeout: 30000 });
+
+  const wk = await pg.evaluate(() => window.__wake);
+  console.log('   wake lock asked ' + wk.asked + ', released ' + wk.released +
+              '; relay called ' + (cut + 1) + ' times');
+  ok(wk.asked >= 1, 'tapping the button asks to hold the screen on');
+  ok(wk.released >= 1, 'and the hold is let go once the summary is written');
+  ok(cut === 1, 'the stream that ended saying nothing was not reported as the answer');
+  ok(await pg.locator('#teachBody .teach').count() === 1,
+    'it was tried again and the card came out of the second attempt');
+  ok(!/Failed|Nepovedlo/.test(await pg.locator('#teachBody').innerText()),
+    'the owner never sees a failure for a phone that went to sleep');
+
   /* ---------- 10. drop the PDF, keep the text ---------- */
   console.log('\n# drop a PDF, keep its text');
   pg.on('dialog', d => d.accept());
