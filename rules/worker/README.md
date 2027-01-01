@@ -28,7 +28,7 @@ tier and no payment method is required for it.
 
 ```bash
 cd rules/worker
-npm install
+npm install                                 # only wrangler; the relay itself has no dependencies
 npx wrangler login                          # opens a browser; once per machine
 npx wrangler secret put GEMINI_API_KEY      # paste the key; it is never written to disk here
 npm run deploy
@@ -63,6 +63,15 @@ npx wrangler dev --var BASE_URL:http://127.0.0.1:8799 --var GEMINI_API_KEY:anyth
 **Cloudflare AI Gateway** in front of the provider, which gets you request
 logs, caching and a spend cap; the commented line in `wrangler.toml` is the
 shape.
+
+### Why there are no SDKs
+
+Both providers are plain `fetch`. The official SDKs were tried first and were
+a mistake here: 2.5 MB of JavaScript, parsed on every cold start, to send one
+request and read one stream. A Worker gets a small budget of CPU time to
+evaluate its own code before it is allowed to serve anything, and two bundled
+SDKs is how you spend all of it on nothing — the first real deploy failed on
+it. Written with `fetch` the whole relay uploads as 16 KiB.
 
 ### If the model name is wrong
 

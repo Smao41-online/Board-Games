@@ -82,12 +82,21 @@ app's own words is still not built.
   and Gemini does not. A third provider is one more object and nothing else.
   Gemini is sent `store: false`: the rulebook is a publisher's document and
   leaving it in someone's conversation history is not ours to do.
-- **Read `err.status`; never ask an SDK error what class it is.** Both SDKs
-  throw a per-condition subclass (`AuthenticationError`, `RateLimitError`)
-  rather than the base class their own docs name, so `instanceof ApiError`
-  was false for every failure and the phone got a bare "relay" for a used-up
-  free allowance. `classify()` reads the number. `instanceof` across a bundled
-  dependency is one duplicated copy away from lying anyway.
+- **The relay calls `fetch`, not an SDK.** Both SDKs were tried and both came
+  out: 2.5 MB of JavaScript parsed on every cold start to send one request and
+  read one stream, which is how the first real deploy died — a Worker gets a
+  small CPU budget to evaluate its own code before it may serve anything, and
+  two bundled SDKs spends all of it on nothing. `storyteller/worker/worker.js`
+  calls Azure with `fetch` and was the pattern to copy from the start. The
+  relay is now 16 KiB and `npm install` fetches only wrangler. The cost is
+  ours: `events()` reassembles the SSE by hand, so it is tested against a stub
+  that splits every frame mid-line and mid-character.
+- **Read the status; never ask an error what class it is.** Both SDKs threw a
+  per-condition subclass (`AuthenticationError`, `RateLimitError`) rather than
+  the base class their own docs name, so `instanceof ApiError` was false for
+  every failure and the phone got a bare "relay" for a used-up free allowance.
+  The SDKs are gone now and `classify()` reads the number off a `fetch`
+  response instead, which is the same lesson from the other side.
 - **The summary cites, and the citation is checked.** Invariant 2 says cite or
   disclaim, and a page number nobody verifies is not a citation. The Worker's
   schema makes `page` required on every claim; `teachChecker()` in the app then
