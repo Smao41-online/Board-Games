@@ -157,6 +157,28 @@ highlight stays per-clause.
     route was investigated and **not** built: it is circumvention, it is
     GPL-3.0, and it cannot be tested from this sandbox.
 
+## The user's own setup, as of the Azure round
+
+- **Azure is active** — the earlier refusals (`AADSTS90123`, then `AADSTS50020`
+  "account does not exist in tenant") were fixed by going through **Try Azure
+  for free**, which is what mints a tenant; a personal Microsoft account signed
+  into the portal has none, and Microsoft documents that as expected.
+- **The trial clock is 30 days, not 12 months.** `F0` is a *pricing tier*, not a
+  promotional allowance, so it costs nothing and never touches the $200 — but
+  Microsoft disables *the whole subscription* when the credit expires at day 30
+  unless the user presses **Upgrade subscription**. Upgrading charges nothing
+  while only F0 is in use. If the app goes quiet a month after setup, this is
+  why, and it is not a bug in the relay.
+- **The user already has Cloudflare and Node**, via the `Rules_coach` branch —
+  `rules/worker/` deploys `rules-coach-teach` with the same
+  `npx wrangler secret put` / `npx wrangler deploy` pattern and the same
+  `compatibility_date`. So the Story teller relay is a *second* Worker on an
+  account that already works, not a new toolchain. Do not treat the wrangler
+  deploy as a barrier for them, and consider that branch's worker the reference
+  for how they like these written.
+- **ElevenLabs stays configured as the fallback** and needs no Cloudflare at
+  all. The user will choose between the two once Azure has run for a while.
+
 ## Deploy
 
 `pages-story.yml` copies `storyteller/` into `gh-pages` on every push here.
