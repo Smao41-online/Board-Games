@@ -104,10 +104,10 @@ columns of labels, and the useful thing is to be told which page to use
 **Vybrat** on, not to have the book turned away. The flag stays on the shelf
 beside the book, so it is still there a week later.
 
-## Teaching the game
+## Teaching the game, and answering a question
 
-Everything above works with no account and no key. **Naučit / Teach me** is the
-one thing that does not: it reads the whole rulebook and writes out what the
+Everything above works with no account and no key. These two are the only
+things that do not. **Naučit / Teach me** it reads the whole rulebook and writes out what the
 game is, how to set it up, what you do on your turn, how it ends, and the rules
 beginners get wrong — for someone who has never played a modern board game.
 
@@ -122,6 +122,28 @@ invented rule shows up as `neověřeno` instead of reading like the others. Be
 clear on what the check proves: the words are on that page — not that the rule
 is. Where the summary is in the other language from the rulebook, only figures
 and names survive translation, so the check uses those and says so.
+
+### Asking it something
+
+Type a real question into **Na co se ptáte?** — "kolik karet se líže na
+začátku?" — pick the game, and **Odpovědět z pravidel** answers it in the app's
+own words, with each part of the answer citing the page it was read on.
+
+The search above it is still the first thing offered, and it is free, instant
+and needs no key: it finds the words and shows you the page so you read the
+rule yourself. Asking costs a tap, and the button says so before you press it.
+
+**When the rulebook does not say, it says so.** That is the point of the
+feature rather than a caveat on it. A question the book does not settle comes
+back as *"V pravidlech to není. Radši ti to neřeknu, než abych si to
+vymyslel."* — no answer, no best guess — with the question handed on to
+BoardGameGeek, where a question a rulebook does not answer has always gone. An
+invented rule at the table is worse than no answer, so the card for "no" shows
+nothing that could be mistaken for a rule.
+
+Each answer is kept on the book, so asking the same thing again is free and
+works offline, and the questions from last week's game are still there.
+**Zeptat se znovu** is a deliberate new call.
 
 The key is never in this page, because this page is public. A Cloudflare Worker
 holds it; the phone stores only the Worker's address. Which model provider runs

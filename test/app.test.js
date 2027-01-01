@@ -580,6 +580,100 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok(!/Failed|Nepovedlo/.test(await pg.locator('#teachBody').innerText()),
     'the owner never sees a failure for a phone that went to sleep');
 
+  /* ---------- 9d. answering a typed question ----------
+     The other half of invariant 2. Searching shows you the page and you read
+     the rule; this answers in the app's own words, which means it can be
+     wrong in a way a search result cannot. So the things worth asserting are
+     not that a good answer comes out — it is mocked — but that it costs a
+     tap, that every page it names is checked, and above all that "the
+     rulebook does not say" comes out as a refusal to answer rather than as a
+     thin answer with a citation stapled to it. */
+  console.log('\n# answering a typed question');
+  let askCalls = 0, askedQ = [];
+  await ctx.route('**/teach-relay', async r => {
+    const sent = JSON.parse(r.request().postData() || '{}');
+    if (sent.mode !== 'ask') return r.fallback();
+    askCalls++; askedQ.push(sent.question);
+    /* a question about something no rulebook prints: the honest answer is no */
+    const out = /počasí|weather/i.test(sent.question)
+      ? { covered: 'no', short: 'Pravidla o tom nic neříkají.', answer: [],
+          missing: 'Pravidla neuvádějí žádné počasí ani jeho vliv na pohyb.' }
+      : { covered: 'yes',
+          short: 'Karavanu vede každý hráč přes poušť a prodává sůl ve městech.',
+          /* an honest paraphrase of the fixture's own page 1, so the check passes */
+          answer: [{ text: 'Hráč vede karavanu přes poušť a prodává sůl ve městech.', page: 1 }],
+          missing: null };
+    await r.fulfill({ status: 200, contentType: 'application/x-ndjson',
+      body: JSON.stringify({ t: 'tick', s: 1 }) + '\n' +
+            JSON.stringify({ t: 'done', body: JSON.stringify({
+              ok: true, ask: out, question: sent.question,
+              model: 'gemini-test', lang: sent.lang,
+              usage: { in: 9100, cached: 8800, out: 120 } }) }) + '\n' });
+  });
+
+  await pg.click('nav button[data-v="vFind"]');
+  await pg.fill('#q', 'Kolik karet se líže na začátku?');
+  await pg.waitForTimeout(350);
+  ok(/jednu hru|one game/i.test(await pg.locator('#askBar').innerText()),
+    'with the whole shelf in scope it asks which game, rather than guessing');
+  ok(askCalls === 0, 'typing a question asks nobody anything');
+
+  await pg.evaluate(() => { localStorage.removeItem('rc.relay'); buildAskBar(); });
+  ok(/relay/i.test(await pg.locator('#askBar').innerText()),
+    'and with no relay it says so, without hiding the free search');
+  await pg.evaluate(() => {
+    localStorage.setItem('rc.relay', 'https://example.test/teach-relay'); buildAskBar(); });
+
+  await pg.locator('#scope .badge').filter({ hasText: 'Karavany' }).click();
+  await pg.waitForSelector('#askGo', { timeout: 10000 });
+  ok(askCalls === 0, 'and scoping to one book still asks nobody');
+
+  await pg.click('#askGo');
+  await pg.waitForSelector('#answer .card .ashort', { timeout: 30000 });
+  ok(askCalls === 1, 'one tap is exactly one question');
+  ok(askedQ[0] === 'Kolik karet se líže na začátku?', 'the question reached the relay verbatim');
+  const ans = await pg.locator('#answer').innerText();
+  console.log('   ' + ans.replace(/\n/g, ' | ').slice(0, 150) + '…');
+  ok(/Karavanu vede/.test(ans), 'the one-sentence answer is shown first');
+  ok((await pg.locator('#answer .cite').count()) >= 1, 'the answer carries the page it came from');
+  ok(/opravdu jsou|really carry/.test(ans), 'and that page was checked against the book');
+
+  /* asked twice is asked once */
+  await pg.click('#askGo');
+  await pg.waitForTimeout(500);
+  ok(askCalls === 1, 'the same question again is read from the phone, not asked twice');
+  await pg.click('#askAgain');
+  /* the card already shows .ashort, so waiting on a selector proves nothing
+     here — wait for the call itself */
+  for (let i = 0; i < 100 && askCalls < 2; i++) await pg.waitForTimeout(100);
+  ok(askCalls === 2, 'and "ask again" is a deliberate second call');
+
+  /* the part that matters: a rulebook that does not say */
+  await pg.fill('#q', 'Jak počasí ovlivňuje pohyb karavany?');
+  await pg.waitForTimeout(350);
+  await pg.click('#askGo');
+  await pg.waitForSelector('#answer .card', { timeout: 30000 });
+  await pg.waitForFunction(() => /nen\u00ed|not cover/i.test(
+    document.getElementById('answer').innerText), null, { timeout: 15000 });
+  const no = await pg.locator('#answer').innerText();
+  console.log('   ' + no.replace(/\n/g, ' | ').slice(0, 130) + '…');
+  ok(/v pravidlech to není|does not cover/i.test(no),
+    'a question the rulebook does not answer is refused, in those words');
+  ok((await pg.locator('#answer .tlist li').count()) === 0,
+    'and nothing is invented to fill the gap');
+  ok(/počasí/.test(no), 'it says what the rulebook would have had to state');
+  ok((await pg.locator('#answer #askBgg2').count()) === 1,
+    'the question is handed on to BGG instead');
+
+  /* a citation is a way back into the rulebook, here as in the summary */
+  await pg.fill('#q', 'Kolik karet se líže na začátku?');
+  await pg.waitForTimeout(350);
+  await pg.click('#askGo');
+  await pg.waitForSelector('#answer .cite', { timeout: 30000 });
+  await pg.locator('#answer .cite').first().click();
+  await pg.waitForSelector('#vRead.on', { timeout: 15000 });
+  ok(true, 'tapping the page reference opens the rulebook there');
+
   /* ---------- 10. drop the PDF, keep the text ---------- */
   console.log('\n# drop a PDF, keep its text');
   pg.on('dialog', d => d.accept());

@@ -94,6 +94,58 @@ How to write it:
 
 Plain language throughout. No board-gaming vocabulary the rulebook has not itself introduced — if you use a term, it is in "jargon". Short sentences. Do not pad, do not repeat the rulebook's own flavour text, and do not add advice on how to play well: this is how the game works, not how to win it.`;
 
-export const user = (title, book) =>
-  'Rulebook' + (title ? ' — ' + title : '') + '\n\n' + book +
-  '\n\nTeach me this game.';
+/* The rulebook block, shared by both modes. It is always the first thing in
+   the request and never varies with what is being asked of it, so a provider
+   can cache it: asking a second question about the same game re-reads nothing.
+   That is why what is being asked comes after it, as a `tail`. */
+export const block = (title, book) =>
+  'Rulebook' + (title ? ' — ' + title : '') + '\n\n' + book;
+
+export const teachTail = 'Teach me this game.';
+
+/* ===================== answering one typed question =====================
+   The other half of invariant 2. The summary is written once and read like a
+   leaflet; a question is asked in the middle of a game and wants an answer,
+   not a lecture. The hard part is not the answer — it is getting an honest
+   "the rulebook does not say", because a confidently invented rule at the
+   table is worse than no answer at all, and the app has somewhere to send the
+   question next (BoardGameGeek) when the book really is silent. */
+
+export const ASK_SCHEMA = {
+  type: 'object',
+  required: ['covered', 'short', 'answer', 'missing'],
+  properties: {
+    /* 'yes' the book answers it, 'partly' it answers some of it,
+       'no' it does not answer it at all */
+    covered: { type: 'string', enum: ['yes', 'partly', 'no'] },
+    /* the answer in one sentence, for someone mid-game */
+    short: { type: 'string' },
+    /* the whole answer, in parts, each carrying the page it was read on */
+    answer: { type: 'array', items: step },
+    /* what the rulebook does not say about this; null when it says all of it */
+    missing: { type: ['string', 'null'] }
+  }
+};
+
+export const askSystem = lang => `You answer one question about a board game, for players who have the rulebook open in an app beside your answer and are part-way through a game.
+
+Write in ${LANGS[lang].name}. The rulebook and the question may each be in a different language; answer in ${LANGS[lang].name} whatever they are in. ${LANGS[lang].plurals}
+
+The rules are below, page by page, each page marked "=== page N ===". That is the only thing you know about this game. You may not use anything you remember about it from anywhere else, you may not reason from what games usually do, and you may not settle the question from how it is usually played. A rule you supply that is not in the book is the one outcome this app exists to prevent.
+
+So, before anything else, decide honestly whether the rulebook answers the question:
+
+- "covered": "yes" — the rulebook answers it, and you can point at where.
+- "covered": "partly" — the rulebook answers some of it and is silent on the rest. Answer the part it covers and say in "missing" exactly what it does not settle.
+- "covered": "no" — the rulebook does not answer it. Leave "answer" empty, say in "short" that the rulebook does not cover it, and use "missing" to say what it would have had to state. Do not answer anyway. Do not offer your best guess. The app will send the question to BoardGameGeek, which is the right place for a question the book does not settle.
+
+A rule that is implied by the rulebook is covered: if the book says a player draws back up to five cards at the end of the turn, "what if I have six" is answered. A rule that merely *could* work that way is not covered.
+
+"answer" is the answer itself, broken into parts, each part one step of the reasoning or one clause of the rule. Every part carries the page you actually read it on; if a part spans two pages, give the one where it starts. Never give a page you did not read it on. Quote the rulebook's own wording for the part that settles it, in the rulebook's language if the words are what matter, and say in your own words what it means.
+
+"short" is one sentence: the answer, directly. Someone is waiting with a card in their hand. Put the answer first, not the reasoning.
+
+Answer the question that was asked and not a larger one around it. Plain language. If the game has a term for something, use it and say what it means the first time. No advice on playing well, no flavour text, no restating the question back.`;
+
+export const askTail = question =>
+  'The question, from a player mid-game:\n\n' + question;

@@ -24,7 +24,7 @@
  * to keep writing to the phone while it waits.
  */
 
-import { SCHEMA, strict, system, user } from './teach.js';
+import { strict } from './teach.js';
 
 /* ---------- reading an event stream ---------- */
 
@@ -89,8 +89,8 @@ const gemini = {
         },
         body: JSON.stringify({
           model: o.model,
-          system_instruction: system(o.lang),
-          input: user(o.title, o.book),
+          system_instruction: o.system,
+          input: o.book + '\n\n' + o.tail,
           stream: true,
           /* nothing is kept on their side: this is a copyrighted rulebook and
              leaving it in someone's history is not ours to do */
@@ -99,7 +99,7 @@ const gemini = {
            sends is 'high'. One of 'minimal'|'low'|'medium'|'high'|'xhigh'. */
         generation_config: { max_output_tokens: 16000, thinking_level: 'high' },
           response_format: {
-            type: 'text', mime_type: 'application/json', schema: SCHEMA
+            type: 'text', mime_type: 'application/json', schema: o.schema
           }
         })
       });
@@ -159,16 +159,16 @@ const anthropic = {
           thinking: { type: 'adaptive' },
           output_config: {
             effort: 'high',
-            format: { type: 'json_schema', schema: strict(SCHEMA) }
+            format: { type: 'json_schema', schema: strict(o.schema) }
           },
-          system: system(o.lang),
+          system: o.system,
           messages: [{
             role: 'user',
             content: [
-              { type: 'text',
-                text: 'Rulebook' + (o.title ? ' — ' + o.title : '') + '\n\n' + o.book,
-                cache_control: { type: 'ephemeral' } },
-              { type: 'text', text: 'Teach me this game.' }
+              /* the rulebook is the cached prefix; what is asked of it comes
+                 after, so a second question re-reads none of it */
+              { type: 'text', text: o.book, cache_control: { type: 'ephemeral' } },
+              { type: 'text', text: o.tail }
             ]
           }]
         })

@@ -27,6 +27,8 @@
  */
 
 import { PROVIDERS } from './providers.js';
+import { SCHEMA, ASK_SCHEMA, system, askSystem, block, teachTail, askTail }
+  from './teach.js';
 
 const ALLOWED_ORIGINS = [
   'https://smao41-online.github.io',
@@ -35,6 +37,7 @@ const ALLOWED_ORIGINS = [
 
 const MAX_CHARS = 400000;            // a 20-page rulebook is ~40k chars
 const MIN_CHARS = 400;               // below this there is nothing to summarise
+const MAX_Q = 500;                   // a question, not an essay
 
 const cors = origin => ({
   'Access-Control-Allow-Origin': origin,
@@ -55,7 +58,8 @@ export default {
       return new Response(null, { status: ok ? 204 : 403, headers: ok ? cors(origin) : {} });
 
     if (request.method === 'GET')
-      return new Response('Rules coach teaching relay. POST {lang, title, pages:[{n,text}]}.',
+      return new Response('Rules coach relay. POST {lang, title, pages:[{n,text}], ' +
+        'mode:"teach"|"ask", question}.',
         { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
     if (request.method !== 'POST') return new Response('POST only', { status: 405 });
@@ -80,6 +84,9 @@ export default {
     const lang = body.lang === 'en' ? 'en' : 'cs';
     const title = String(body.title || '').slice(0, 200);
     const pages = Array.isArray(body.pages) ? body.pages : [];
+    const mode = body.mode === 'ask' ? 'ask' : 'teach';
+    const question = String(body.question || '').trim().slice(0, MAX_Q);
+    if (mode === 'ask' && question.length < 3) return fail(400, 'no-question');
 
     let book = '';
     for (const p of pages) {
@@ -93,7 +100,8 @@ export default {
     /* Cloudflare's own cache: the same rulebook in the same language is free
        the second time, which is what a reinstall or a second phone costs. */
     const digest = await crypto.subtle.digest('SHA-256',
-      new TextEncoder().encode(model + '|' + lang + '|' + book));
+      new TextEncoder().encode(model + '|' + lang + '|' + mode + '|' + question +
+        '|' + book));
     const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
     const key = new Request('https://teach.cache/' + hash, { method: 'GET' });
     const cache = caches.default;
@@ -125,18 +133,28 @@ export default {
             .catch(() => {});
         }, 1000);
 
-        const res = await provider.run(env,
-          { lang: lang, title: title, book: book, model: model });
+        /* The mode decides the prompt and the shape; the provider is told
+           neither, and only ever sees a system prompt, a rulebook block, a
+           tail and a schema. A third mode is three lines here. */
+        const res = await provider.run(env, {
+          model: model,
+          system: mode === 'ask' ? askSystem(lang) : system(lang),
+          book: block(title, book),
+          tail: mode === 'ask' ? askTail(question) : teachTail,
+          schema: mode === 'ask' ? ASK_SCHEMA : SCHEMA
+        });
         clearInterval(ticker); ticker = null;
 
-        let teach;
-        try { teach = JSON.parse(res.text); }
+        let got;
+        try { got = JSON.parse(res.text); }
         catch (e) { throw Object.assign(new Error('the answer was not readable JSON'),
           { code: 'shape' }); }
 
-        const out = JSON.stringify({
-          ok: true, teach: teach, model: res.model, lang: lang, usage: res.usage
-        });
+        const out = JSON.stringify(mode === 'ask'
+          ? { ok: true, ask: got, question: question, model: res.model,
+              lang: lang, usage: res.usage }
+          : { ok: true, teach: got, model: res.model, lang: lang,
+              usage: res.usage });
         const done = ndjson({ t: 'done', body: out });
         ctx.waitUntil(cache.put(key, new Response(done, {
           headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8',

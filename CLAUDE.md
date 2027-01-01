@@ -4,7 +4,7 @@ An iPhone app that shows a game's rulebook PDF as the publisher
 set it, searches every rulebook at once and marks the hit on the page, answers
 players' questions in Czech or English, falls back to BoardGameGeek when the
 rulebook does not cover the question, and teaches a game through a summary and
-worked examples. **The phone is an iPhone 16 on a current iOS**; the SE 1st
+answers a typed question from the rulebook. **The phone is an iPhone 16 on a current iOS**; the SE 1st
 generation was the target until its owner moved on, and the floor the code now
 assumes is iOS 16.4. Lives on branch **`Rules_coach`** — develop, commit and
 push there. This is an orphan branch: it shares no history with the galaxy or the
@@ -15,10 +15,12 @@ read the real page, search every rulebook, jump to a section, translate a
 paragraph, hand the question to BGG, in Czech or English. The **teaching**
 half is built too and is the one part that needs a model: **Naučit / Teach me**
 writes the setup and the play out of the rulebook for a beginner, on a tap,
-with every claim carrying the page it came from. The key lives in a Cloudflare
-Worker (`rules/worker/`), never in the page, and **which provider runs it is
-a setting** — Google AI Studio by default. Answering a typed question in the
-app's own words is still not built.
+with every claim carrying the page it came from. **Answering a typed question** is built too: ask in the search
+box, scoped to one game, and the answer comes back in the app's own words with
+every part citing its page — or it says the rulebook does not cover it and
+hands the question to BGG. The key lives in a Cloudflare Worker
+(`rules/worker/`), never in the page, and **which provider runs it is a
+setting** — Google AI Studio by default.
 
 ## The sibling apps, for context
 
@@ -35,7 +37,7 @@ app's own words is still not built.
 | `rules/index.html` | **the whole app** — library, search, the drawn page and its tap/highlight overlay, the text view, translation, both languages. Everything inline. |
 | `rules/pdftext.js` | PDF.js text items → gutters, columns, lines in reading order, paragraphs; plus the word index, the language guess, the section headings and `audit()`, the import check. Takes the plain objects `getTextContent()` returns and nothing else, so it runs in node (`module.exports`) and is tested there. |
 | `rules/vendor/` | PDF.js 3.11.174 legacy, vendored: `pdf.min.js`, `pdf.worker.min.js`, `standard_fonts/`. Do not upgrade without reading invariant 6. |
-| `rules/worker/` | **the only thing that needs a key**: a Cloudflare Worker holding the model key and the teaching prompt, copied from `storyteller/worker/`. `teach.js` is the prompt and the schema, provider-neutral; `providers.js` is Gemini and Claude; `worker.js` is CORS, caps, cache and the stream. Not published — the deploy workflow deletes it. `README.md` there is the deploy. |
+| `rules/worker/` | **the only thing that needs a key**: a Cloudflare Worker holding the model key and the teaching prompt, copied from `storyteller/worker/`. `teach.js` holds both prompts and both schemas, provider-neutral; `providers.js` is Gemini and Claude; `worker.js` is CORS, caps, cache, the mode and the stream. Not published — the deploy workflow deletes it. `README.md` there is the deploy. |
 | `rules/sw.js` | offline shell, PDF.js included. Never caches a translation. The standard fonts are cached on demand, not on install. |
 
 ## Decided, and why
@@ -125,6 +127,29 @@ app's own words is still not built.
   retry is normally free and instant: the relay keeps each answer by content
   for a month, so the second request is answered from its cache rather than by
   the model. `teachCut` is what the owner sees if it happens twice.
+- **Two modes, one relay, and the provider knows about neither.** The summary
+  and a single answer are the same call with a different prompt and a
+  different schema, so `mode` is a field on the request and the Worker picks
+  `system`/`block`/`tail`/`schema` from it. A provider is handed exactly those
+  four things and is told nothing about what is being asked — that is what
+  keeps `providers.js` to one object per company. A third mode is three lines
+  in `worker.js`.
+  **What is asked comes after the rulebook, never before it.** The book is then
+  a stable prefix a provider can cache, so the second question about a game
+  re-reads none of it — on Anthropic that is `cache_control` on the book block
+  explicitly, and the cache key includes the question so two questions are two
+  entries and the same question twice is one.
+- **An answer is a refusal when the book is silent, not a thinner answer.**
+  This is the whole reason the feature needed writing rather than being a
+  search box with a model behind it. `covered` is `yes`/`partly`/`no`, and on
+  `no` the card shows no answer list at all — it says the rulebook does not
+  cover it and offers BGG, which is where a question a rulebook does not
+  settle has always gone. The prompt says so at length and the suite asserts
+  it: a question about something no rulebook prints must come back with an
+  empty answer and a BGG button, because a thin answer with a citation stapled
+  to it is the failure mode that matters at a table.
+  Searching stays first, free and keyless: it shows the page and the reader
+  decides. Asking costs a tap and says so before it is tapped.
 - **The summary cites, and the citation is checked.** Invariant 2 says cite or
   disclaim, and a page number nobody verifies is not a citation. The Worker's
   schema makes `page` required on every claim; `teachChecker()` in the app then
@@ -264,7 +289,7 @@ app's own words is still not built.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 138 assertions.
+  the repo and runs both suites. 154 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with
@@ -280,7 +305,9 @@ app's own words is still not built.
   shows only that the check fired.
 - **Nothing reaches the relay without a tap.** The suite counts the calls and
   asserts zero on opening the view, zero with no relay address set, exactly
-  one per tap, and still one after a reload. If a change makes the summary
+  one per tap, and still one after a reload. The same for a question: zero
+  while typing, zero with the whole shelf in scope, one per tap, none for a
+  question already asked, and one more only for **Zeptat se znovu**. If a change makes the summary
   write itself, that is what catches it.
 - Playwright: `executablePath:'/opt/pw-browsers/chromium'`,
   `devices['iPhone 16']` (override with `RC_DEVICE`). Serve with
