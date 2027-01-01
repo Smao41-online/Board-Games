@@ -110,7 +110,18 @@ file in `worker/`, free, deployed once.
 
 1. [portal.azure.com](https://portal.azure.com) → sign up. A card is asked for
    as proof of identity; the tier below cannot bill you.
+   **A personal Microsoft account is not enough on its own** — signing into the
+   portal with one puts you in a tenant with no directory, which is
+   `AADSTS50020`, *"account does not exist in tenant"*, and Microsoft documents
+   that as expected behaviour. The thing that mints a tenant is going through
+   **Try Azure for free** on the Azure site. Do that first.
 2. **Create a resource** → search **Speech** → Create.
+   Azure has renamed this family to **Foundry**, so the tiles may read
+   *Azure AI Foundry* or *Foundry Tools*. Pick the **standalone Speech**
+   resource, not a multi-service Foundry one: reports are that the
+   multi-service resource offers only `S0` with no tier choice, and `F0` is
+   what you are here for. If step 3 offers you no Free tier, back out — you
+   have the wrong resource type.
 3. On the form:
    - Region: **West Europe** (closest; any region works, note which you picked)
    - Name: anything, e.g. `storyteller-speech`
@@ -122,7 +133,11 @@ file in `worker/`, free, deployed once.
 
 ### Cloudflare Worker (the keyholder)
 
-On a computer with Node installed, in this repository:
+On a computer with Node installed, in this repository. **If you have already
+deployed Rules coach's worker** (`rules/worker/`, `rules-coach-teach`), this is
+the same three commands on the same Cloudflare account — `wrangler` is already
+logged in, so you can skip `wrangler login` and this is simply a second Worker
+sitting beside the first.
 
 ```bash
 cd storyteller/worker
@@ -154,6 +169,27 @@ falls back to the phone's own voice by itself and says so on the badge.
 **Vypnout** goes back to Zuzana.
 
 ---
+
+### The 30-day trap — read this one
+
+> `F0` is a **pricing tier**, not a trial perk. It costs nothing, it never draws
+> down the $200 promotional credit, and it does not expire with the promotion.
+>
+> **The subscription under it does.** Microsoft: *"Your subscription and
+> services are disabled when your credit runs out or expires at the end of
+> **30 days**. To continue using Azure services, you must upgrade your
+> account."* That is 30 days, not the 12 months the trial advertises — the
+> $200 window and the "12 months of free services" are two different clocks.
+>
+> So around **day 25, press Upgrade subscription** in the portal (Subscriptions
+> → the trial one → *Upgrade subscription*). Upgrading to pay-as-you-go
+> charges nothing while only `F0` is in use: *"as long as you have unexpired
+> credit or you use only free services within the limits, you're not
+> charged."* The card sits there unused.
+>
+> **If the app quietly falls back to Jirka or Zuzana about a month after
+> setup, this is why.** It is not a fault in the relay, and the test button in
+> Settings will report a 401 from Azure as if the key were wrong.
 
 ### What Azure costs
 
