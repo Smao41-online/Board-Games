@@ -280,6 +280,25 @@ nav button.on{color:var(--gold)}
         <button class="btn ghost" id="ttsOff">Vypnout</button>
       </div>
       <div id="ttsMsg" style="margin-top:10px"></div>
+
+      <h2 class="sec" style="margin-top:18px">Neuronové hlasy (ElevenLabs)</h2>
+      <div class="note" style="margin-bottom:8px">
+        Druhá cesta k opravdovému hlasu, <b>bez relay a bez Azure</b>. Stačí klíč z
+        <b>elevenlabs.io</b> → <i>Profile → API key</i>. Zůstává <b>jen v tomto telefonu</b>,
+        do stránky se nezapisuje. Zdarma je ≈&nbsp;10 000 znaků měsíčně, což je asi
+        60 karet; pak aplikace sama čte dál hlasem z telefonu.
+      </div>
+      <input id="elKey" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false"
+        placeholder="sk_…"
+        style="width:100%;background:rgba(0,0,0,.28);border:1px solid var(--border);color:var(--ink);
+               border-radius:12px;padding:11px;font:14px inherit">
+      <div class="acts">
+        <button class="btn primary" id="elLoad">Načíst hlasy</button>
+        <button class="btn ghost" id="elOff">Vypnout</button>
+      </div>
+      <div id="elPick" style="margin-top:10px"></div>
+      <div id="elMsg" style="margin-top:10px"></div>
+
       <h2 class="sec" style="margin-top:18px">Jak to funguje</h2>
       <div class="note" id="helpNote"></div>
     </section>
@@ -411,7 +430,17 @@ function enVoice(sex){
 
 let chosen=lsGet(LS_VOICE,null);         /* {key:'drama',sex:'f'} */
 const CLOUD_NAMES={f:'Vlasta',m:'Antonín'};
-var engineUsed=null;              /* null = not tried yet, 'Azure', 'piper', 'telefon' */
+/* Two ways to a neural voice, and the badge must never claim the wrong one.
+   Azure speaks as Vlasta and Antonín; ElevenLabs speaks as whichever voices
+   were picked from the account, so their names are stored beside the ids. */
+function cloudName(sex){
+  if(elevenReady()){
+    const n=sex==='m'?(tts.nm||tts.nf):(tts.nf||tts.nm);
+    return n||'ElevenLabs';
+  }
+  return CLOUD_NAMES[sex];
+}
+var engineUsed=null;              /* null = not tried yet, 'cloud', 'piper', 'telefon' */
 /* Jirka ♂ and Kasandra ♀ — the two Czech voices published for Piper. Each is
    downloaded on its own, so the phone may carry one, both or neither; with
    only one, the other sex is still that voice shifted, and the label says so
@@ -432,8 +461,8 @@ function piperLabel(pf){
 function voiceWho(sex){
   const pf=piperFor(sex);
   if(engineUsed==='piper'&&pf)return piperLabel(pf)+' · v telefonu';
-  if(cloudReady()&&engineUsed!=='telefon')return CLOUD_NAMES[sex]+' · neuronový';
-  if(cloudReady()&&engineUsed==='telefon')return pickVoice(sex).why+' · relay neodpověděl';
+  if(cloudReady()&&engineUsed!=='telefon')return cloudName(sex)+' · neuronový';
+  if(cloudReady()&&engineUsed==='telefon')return pickVoice(sex).why+(elevenReady()?' · hlas neodpověděl':' · relay neodpověděl');
   if(pf&&engineUsed!=='telefon')return piperLabel(pf)+' · v telefonu';
   return pickVoice(sex).why;
 }
@@ -456,7 +485,7 @@ function buildVoiceList(){
   const cs=czVoices();
   const pf=piperFor('f'), pm=piperFor('m');
   $('voiceNote').innerHTML=cloudReady()
-    ? `Čte <b>Vlasta</b> (♀) a <b>Antonín</b> (♂) — neuronové hlasy. `
+    ? `Čte <b>${esc(cloudName('f'))}</b> (♀) a <b>${esc(cloudName('m'))}</b> (♂) — neuronové hlasy. `
       +`<button class="try" id="toSet" style="width:auto;height:auto;border:none;background:none;padding:0">nastavení ⚙︎</button>`
     : piperReady()
     ? `Čte <b>${esc(piperLabel(pf))}</b> (♀) a <b>${esc(piperLabel(pm))}</b> (♂) — přímo v telefonu.`
@@ -933,8 +962,18 @@ function primeSpeech(){
    gets a nudge in tempo. And it can be kept — a card read once replays with no
    signal at all, voice and all. */
 const AUDIO_CACHE='story-audio-v1';
-let tts=lsGet(LS_TTS,{url:''});
-const cloudReady=()=>!!(tts&&tts.url);
+/* Two routes to a neural voice, either of which may be set up:
+     url  — the Azure relay, which holds the key for a page anyone can open
+     key  — an ElevenLabs key, kept in THIS phone and used straight from it
+   ElevenLabs needs no relay because its API answers a browser directly
+   (`access-control-allow-origin: *`), and going straight from the phone is the
+   better way round: the key never reaches a shared page, and the request
+   carries the phone's own address rather than a data-centre's, which is what
+   their free tier flags as "unusual activity". */
+let tts=lsGet(LS_TTS,{url:'',key:'',vf:'',vm:'',nf:'',nm:''});
+const azureReady =()=>!!(tts&&tts.url);
+const elevenReady=()=>!!(tts&&tts.key&&(tts.vf||tts.vm));
+const cloudReady =()=>azureReady()||elevenReady();
 
 /* Each character as Azure understands it: a percentage off the voice's own
    speed and pitch, which is a far smaller nudge than the phone needed, because
@@ -984,8 +1023,36 @@ function unlockAudio(){
   primeSpeech();                 /* still inside the tap — never after an await */
   return ac;
 }
-async function cloudClip(text,sex,rate,pitch){
-  const id='https://audio.local/'+encodeURIComponent(sex+'|'+rate+'|'+pitch+'|'+text);
+/* ElevenLabs, straight from the phone.
+   `language_code` is deliberately NOT sent: the docs say it "is not supported
+   for multilingual_v2 models", and sending it is a 400. The model reads the
+   Czech from the text itself, which is why the quality model is the one used
+   here rather than Flash — naturalness is the whole point of this route.
+   `previous_text` is the clause before this one. The app synthesises a clause
+   at a time and glues the clips together, and that parameter is exactly for
+   "concatenating together multiple generations": it lets the model carry its
+   intonation across the seam instead of restarting flat every clause. */
+const EL_API='https://api.elevenlabs.io/v1/text-to-speech/';
+const EL_MODEL='eleven_multilingual_v2';
+const EL_FMT='mp3_24000_48';          /* same 24 kHz mono MP3 the relay returns */
+function elVoiceId(sex){ return (sex==='m'?tts.vm:tts.vf)||tts.vf||tts.vm; }
+async function elevenFetch(text,sex,rate,prev,signal){
+  /* ElevenLabs has a speed but no pitch. That is no loss: character here comes
+     from pace and the silence between clauses, not from moving formants. */
+  const speed=Math.max(.7,Math.min(1.2,1+(Number(rate)||0)/100));
+  const body={text:text,model_id:EL_MODEL,
+    voice_settings:{stability:.45,similarity_boost:.8,style:0,use_speaker_boost:true,speed:speed}};
+  if(prev)body.previous_text=String(prev).slice(-400);
+  return await fetch(EL_API+encodeURIComponent(elVoiceId(sex))+'?output_format='+EL_FMT,{
+    method:'POST',
+    headers:{'xi-api-key':tts.key,'Content-Type':'application/json','Accept':'audio/mpeg'},
+    body:JSON.stringify(body),signal:signal});
+}
+async function cloudClip(text,sex,rate,pitch,prev){
+  /* The provider goes in the cache key: switching routes must not replay the
+     other one's voice out of the cache. */
+  const who=elevenReady()?'el:'+elVoiceId(sex):'az';
+  const id='https://audio.local/'+encodeURIComponent(who+'|'+sex+'|'+rate+'|'+pitch+'|'+text);
   let cache=null;
   try{ cache=await caches.open(AUDIO_CACHE); }catch(e){}
   if(cache){
@@ -993,14 +1060,20 @@ async function cloudClip(text,sex,rate,pitch){
     if(hit)return await hit.arrayBuffer();
   }
   if(!navigator.onLine)throw new Error('offline');
-  const t=withTimeout(15000);
+  const t=withTimeout(20000);
   let r;
   try{
-    r=await fetch(tts.url,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:text,sex:sex,rate:rate,pitch:pitch}),signal:t.signal});
+    r=elevenReady()
+      ? await elevenFetch(text,sex,rate,prev,t.signal)
+      : await fetch(tts.url,{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({text:text,sex:sex,rate:rate,pitch:pitch}),signal:t.signal});
   }finally{ t.done(); }
   if(!r.ok){
-    const e=new Error(r.status===429?'vyčerpaný limit':'relay '+r.status);
+    /* 401 is a bad or revoked key, 429 the month's credits. Both mean the same
+       thing to the reader — fall through to the voice in the phone. */
+    const e=new Error(r.status===429?'vyčerpaný limit'
+      :r.status===401?'klíč odmítnut'
+      :(elevenReady()?'hlas ':'relay ')+r.status);
     e.status=r.status; throw e;
   }
   const buf=await r.arrayBuffer();
@@ -1050,10 +1123,17 @@ async function cloudSpeak(text,who,hostId){
   const get=i=>{
     if(i>=cls.length)return null;
     if(!jobs[i]){
-      jobs[i]=langRuns(cls[i].t).map(r=>{
+      const rs=langRuns(cls[i].t);
+      jobs[i]=rs.map((r,k)=>{
         if(r.lang!=='cs')return {lang:'en',t:r.t};
         const wob=who.key==='funny'?Math.round((Math.random()*2-1)*8):0;
-        const p=cloudClip(czechSay(r.t),who.sex,set.rate,set.pitch+wob)
+        /* What was spoken just before this run, so ElevenLabs can carry its
+           intonation over the seam instead of restarting flat. Azure ignores
+           it. Inside a clause that is the run before; otherwise the clause
+           before. */
+        const before=k>0?rs[k-1].t:(i>0?cls[i-1].t:'');
+        const p=cloudClip(czechSay(r.t),who.sex,set.rate,set.pitch+wob,
+            before?czechSay(before):'')
           .then(ab=>ac.decodeAudioData(ab.slice(0)));
         p.catch(()=>{});           /* a clause fetched ahead and never reached
                                       must not surface as an unhandled rejection;
@@ -1218,7 +1298,7 @@ async function offlineSpeak(text,who,hostId){
 async function play(text,who,hostId){
   stopSpeech();
   if(cloudReady()){
-    try{ engineUsed='Azure'; await cloudSpeak(text,who,hostId); return; }
+    try{ engineUsed='cloud'; await cloudSpeak(text,who,hostId); return; }
     catch(e){
       if(String(e.message)!=='offline')toast('Neuronový hlas nedostupný ('+esc(e.message||'chyba')+')');
     }
@@ -1585,10 +1665,13 @@ function buildSettings(){
         : 'Neuronový hlas, funguje i bez signálu. Druhý rod je zatím tentýž hlas s posunutým tónem — dostáhni i ten druhý níž.')
       +`</div>`
     : cloudReady()
-    ? `<div class="warn ok"><b>Neuronové hlasy zapnuté.</b><br>Čte Vlasta (♀) a Antonín (♂). Když relay neodpoví, aplikace sama přepne na hlas telefonu.</div>`
+    ? `<div class="warn ok"><b>Neuronové hlasy zapnuté.</b><br>Čte ${esc(cloudName('f'))} (♀) a ${esc(cloudName('m'))} (♂)`
+      +`${elevenReady()?' přes ElevenLabs':''}. Když ${elevenReady()?'hlas':'relay'} neodpoví, aplikace sama přepne na hlas telefonu.</div>`
     : `<div class="warn"><b>Čte hlas telefonu.</b><br>${cs.length?esc(cs.map(v=>v.name).join(', ')):'žádný český hlas — stáhni ho v Nastavení → Přístupnost → Mluvený obsah → Hlasy → Čeština'}.`
       +` Zuzana v základní kvalitě zní, jak zní — neuronové hlasy níž to vyřeší.</div>`;
   $('ttsUrl').value=(tts&&tts.url)||'';
+  $('elKey').value=(tts&&tts.key)||'';
+  buildElPick();
   $('helpNote').innerHTML=`
     1 · vyber hlas &nbsp;→&nbsp; 2 · namiř kamerou na text pravidel &nbsp;→&nbsp; 3 · zkontroluj přepis &nbsp;→&nbsp; 4 · poslouchej.<br><br>
     <b>Nic není slyšet?</b> Boční přepínač zvonění — iPhone umlčí i předčítání. Neuronové hlasy hrají přes přehrávací kanál, ty přepínač většinou neumlčí.<br><br>
@@ -1666,12 +1749,14 @@ $('ttsTest').onclick=async()=>{
   const url=$('ttsUrl').value.trim().replace(/\/+$/,'');
   if(!/^https:\/\//.test(url)){ $('ttsMsg').innerHTML='<div class="warn bad">Adresa musí začínat https://</div>'; return; }
   $('ttsMsg').innerHTML='<div class="note"><span class="sp"></span>Zkouším relay…</div>';
-  const keep=tts; tts={url:url};
+  /* Turning one route on turns the other off, so the badge can never be in two
+     minds about who is speaking. */
+  const keep=tts; tts={url:url,key:'',vf:'',vm:'',nf:'',nm:''};
   try{
-    const ab=await cloudClip('Zkouška hlasu. Tohle je Vlasta.','f',0,0);
+    const ab=await cloudClip('Zkouška hlasu. Tohle je Vlasta.','f',0,0,'');
     const buf=await ac.decodeAudioData(ab.slice(0));
     await playBuffer(buf,{wet:.1,speed:1});
-    lsSet(LS_TTS,tts); engineUsed='Azure';
+    lsSet(LS_TTS,tts); engineUsed='cloud';
     $('ttsMsg').innerHTML='<div class="warn ok">Funguje — od teď čte Vlasta a Antonín.</div>';
     buildSettings(); buildVoiceList(); updateBadges();
   }catch(e){
@@ -1681,8 +1766,84 @@ $('ttsTest').onclick=async()=>{
   }
 };
 $('ttsOff').onclick=()=>{
-  tts={url:''}; engineUsed=null; lsSet(LS_TTS,tts);
-  $('ttsMsg').innerHTML='<div class="note">Vypnuto — čte zase hlas telefonu.</div>';
+  tts.url=''; engineUsed=null; lsSet(LS_TTS,tts);
+  $('ttsMsg').innerHTML='<div class="note">Relay vypnuto.</div>';
+  buildSettings(); buildVoiceList(); updateBadges();
+};
+
+/* ---------- ElevenLabs: the key lives here, in this phone ----------
+   The account's own voices are listed rather than guessed, because a voice id
+   is opaque and the good Czech readers differ from account to account. The
+   reader picks one for each sex; one is enough, and the other sex then uses
+   it too rather than refusing to read. */
+let elVoices=[];
+function buildElPick(){
+  const box=$('elPick'); if(!box)return;
+  if(!elVoices.length){
+    box.innerHTML=(tts.vf||tts.vm)
+      ? `<div class="note">Vybráno: <b>${esc(tts.nf||'—')}</b> (♀) a <b>${esc(tts.nm||'—')}</b> (♂). `
+        +`Načti hlasy znovu, jestli to chceš změnit.</div>`
+      : '';
+    return;
+  }
+  const opts=sex=>elVoices.map(v=>
+    `<option value="${esc(v.id)}"${(sex==='f'?tts.vf:tts.vm)===v.id?' selected':''}>${esc(v.name)}</option>`).join('');
+  box.innerHTML=`<div class="note" style="margin-bottom:6px">Vyber, kdo čte. Poslechni si je na elevenlabs.io.</div>
+    <div class="pipv"><div class="top"><span class="vemoji">♀</span><div class="vtext">
+      <select id="elF" style="width:100%;background:rgba(0,0,0,.28);border:1px solid var(--border);
+        color:var(--ink);border-radius:10px;padding:9px;font:14px inherit"><option value="">— žádný —</option>${opts('f')}</select>
+    </div></div></div>
+    <div class="pipv"><div class="top"><span class="vemoji">♂</span><div class="vtext">
+      <select id="elM" style="width:100%;background:rgba(0,0,0,.28);border:1px solid var(--border);
+        color:var(--ink);border-radius:10px;padding:9px;font:14px inherit"><option value="">— žádný —</option>${opts('m')}</select>
+    </div></div></div>
+    <div class="acts"><button class="btn primary" id="elTest">Uložit a zkusit</button></div>`;
+  $('elTest').onclick=elSaveAndTest;
+}
+$('elLoad').onclick=async()=>{
+  const key=$('elKey').value.trim();
+  if(!key){ $('elMsg').innerHTML='<div class="warn bad">Vlož klíč.</div>'; return; }
+  $('elMsg').innerHTML='<div class="note"><span class="sp"></span>Načítám hlasy…</div>';
+  const t=withTimeout(15000);
+  try{
+    const r=await fetch('https://api.elevenlabs.io/v1/voices',{headers:{'xi-api-key':key},signal:t.signal});
+    if(!r.ok)throw new Error(r.status===401?'klíč odmítnut':'chyba '+r.status);
+    const j=await r.json();
+    elVoices=(j.voices||[]).map(v=>({id:v.voice_id,name:v.name})).filter(v=>v.id&&v.name);
+    if(!elVoices.length)throw new Error('účet nemá žádné hlasy');
+    tts.key=key;
+    $('elMsg').innerHTML='<div class="note">'+elVoices.length+' hlasů. Vyber ♀ a ♂ a dej Uložit a zkusit.</div>';
+    buildElPick();
+  }catch(e){
+    $('elMsg').innerHTML='<div class="warn bad">Nepovedlo se: '+esc(e.message||'chyba')+'</div>';
+  }finally{ t.done(); }
+};
+async function elSaveAndTest(){
+  unlockAudio();
+  const vf=$('elF')?$('elF').value:'', vm=$('elM')?$('elM').value:'';
+  if(!vf&&!vm){ $('elMsg').innerHTML='<div class="warn bad">Vyber aspoň jeden hlas.</div>'; return; }
+  const nameOf=id=>{ const v=elVoices.filter(x=>x.id===id)[0]; return v?v.name:''; };
+  const keep={url:tts.url,key:tts.key,vf:tts.vf,vm:tts.vm,nf:tts.nf,nm:tts.nm};
+  tts={url:'',key:$('elKey').value.trim(),vf:vf,vm:vm,nf:nameOf(vf),nm:nameOf(vm)};
+  $('elMsg').innerHTML='<div class="note"><span class="sp"></span>Zkouším hlas…</div>';
+  try{
+    const ab=await cloudClip('Zkouška hlasu. Takhle se bude číst příběh z karty.',vf?'f':'m',0,0,'');
+    const buf=await ac.decodeAudioData(ab.slice(0));
+    await playBuffer(buf,{wet:.1,speed:1});
+    lsSet(LS_TTS,tts); engineUsed='cloud';
+    $('elMsg').innerHTML='<div class="warn ok">Funguje — od teď čte '
+      +esc(cloudName('f'))+' (♀) a '+esc(cloudName('m'))+' (♂).</div>';
+    buildSettings(); buildVoiceList(); updateBadges();
+  }catch(e){
+    tts=keep;
+    $('elMsg').innerHTML='<div class="warn bad">Nepovedlo se: '+esc(e.message||'chyba')
+      +'<br>Zkontroluj klíč a jestli na účtu zbývají kredity.</div>';
+  }
+}
+$('elOff').onclick=()=>{
+  tts.key=''; tts.vf=''; tts.vm=''; tts.nf=''; tts.nm='';
+  elVoices=[]; engineUsed=null; lsSet(LS_TTS,tts);
+  $('elMsg').innerHTML='<div class="note">Vypnuto.</div>';
   buildSettings(); buildVoiceList(); updateBadges();
 };
 

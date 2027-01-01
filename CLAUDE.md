@@ -18,9 +18,16 @@ and the Galaxy App is `Galaxy_App`. Do not re-add galaxy files here.
 
 ## The three voice engines, in the order the app tries them
 
-1. **Azure** (`cloudReady()`) — Vlasta ♀ / Antonín ♂, real neural Czech, via the
-   relay. Needs a Microsoft account; the user's sign-up is refused
-   (`AADSTS90123`), so this is configured-but-unused for them.
+1. **A neural cloud voice** (`cloudReady()` = `azureReady() || elevenReady()`),
+   one of two, never both:
+   - **Azure** (`azureReady()`) — Vlasta ♀ / Antonín ♂, via the relay, which
+     holds the key. Needs a Microsoft account; the user's sign-up was refused
+     twice (`AADSTS90123`, then "account does not exist in tenant"), so treat
+     this as written-and-tested but not theirs.
+   - **ElevenLabs** (`elevenReady()`) — whichever two of the account's voices
+     the reader picked, named on the badge by `cloudName(sex)`. Called
+     **straight from the phone**, no relay; the key is in that phone only.
+     This is the route the user actually has.
 2. **Piper** (`piperReady()`) — Jirka ♂ and Kasandra ♀, neural, **in the
    phone**, no account, no signal. ~63 MB each, **downloaded separately**
    (`piperFor(sex)` says which one will speak and whether it is a shift).
@@ -117,6 +124,38 @@ highlight stays per-clause.
     counts at the end of a word; `sh` is a real cluster (`shoda`) and `x`
     lives in loanwords (`text`), so both are weak. `th` and `oo` really are
     absent. A false positive is worse than a miss.
+23. **A key only needs a relay when the page is the thing holding it.** Azure's
+    does, because the relay's address is public and the key is all that guards
+    it. ElevenLabs' does not: their API sends `access-control-allow-origin: *`,
+    so the app calls it straight from the phone, and the key sits in that
+    phone's storage and never enters the shared page. Going direct is also
+    *safer* there — see 24.
+24. **Do not put a free tier behind a Cloudflare Worker.** ElevenLabs disables
+    free-tier usage on addresses shared with other accounts (their own help
+    page names VPNs, offices and carrier pools, and says a flagged account
+    cannot be recovered). A Worker is data-centre space shared with everyone.
+    The Edge "Read aloud" route was rejected for the same reason — its
+    troubleshooting blames data-centre and proxy addresses for the silent
+    "no audio" failure. A relay changes *which* address the provider sees, and
+    that is a design decision, not an implementation detail.
+25. **`language_code` must not be sent to `eleven_multilingual_v2`** — the API
+    reference says it "is not supported for multilingual_v2 models" and the
+    request is a 400. The model takes the language from the text.
+26. **`previous_text` is worth sending.** The app synthesises a clause at a
+    time and concatenates, which is exactly what that parameter is for; without
+    it every clause restarts flat. Inside a clause it is the run before,
+    otherwise the clause before.
+27. **Only one neural route is active at a time.** `azureReady()` and
+    `elevenReady()` are separate, and turning either on clears the other's
+    fields, because `cloudClip()` dispatches on which is set and a badge that
+    names the wrong voice is worse than no badge. The audio cache key carries
+    the provider and voice id for the same reason.
+28. **The ElevenLabs token scheme is not the Edge one.** edge-tts's
+    `Sec-MS-GEC` is a deliberate client check; its "modified SHA-256" is
+    verifiably just `SHA-256("Copyright (C) Microsoft Corporation. All rights
+    reserved." + data)`, but the 16-hex half is a genuine custom digest. That
+    route was investigated and **not** built: it is circumvention, it is
+    GPL-3.0, and it cannot be tested from this sandbox.
 
 ## Deploy
 

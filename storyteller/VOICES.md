@@ -1,13 +1,19 @@
 # Lepší hlasy — nastavení
 
 The phone's own Czech voice is Zuzana in her compact form and there is nothing
-better on an iPhone that Safari will hand to a web page. There are two ways
-out of that, and the app will use both: whichever is available, best first.
+better on an iPhone that Safari will hand to a web page. There are three ways
+out of that, and the app will use whichever is set up, best first.
 
 | | Voice | Account | Signal | Cost |
 |---|---|---|---|---|
 | **1 · In the phone** | **Jirka** ♂ + **Kasandra** ♀, neural | none | **none, ever** | ~63 MB each |
 | **2 · Azure** | **Vlasta** ♀ + **Antonín** ♂, neural | Azure + Cloudflare | every new line | free to 500k chars/month |
+| **2b · ElevenLabs** | any two of the account's voices, neural | ElevenLabs only | every new line | free to ~10k chars/month |
+
+Sections 2 and 2b are alternatives, not layers: switching one on switches the
+other off, so the badge can never be in two minds about who is speaking.
+**2b is much less work** — no Azure, no Worker, no command line — and is the
+one to try if Microsoft's sign-up refuses you.
 
 English words inside a Czech line — a game's title — are read by the phone's
 own English voice in every case, which needs no setting up and no download.
@@ -169,6 +175,87 @@ top of the file as `ALLOWED_ORIGINS`. It accepts nothing but Czech text for the
 two Czech voices, caps the text at 1,200 characters, and builds the SSML
 itself, so no one can send arbitrary markup through to Azure. Add an address
 there if the app ever moves.
+
+---
+
+## 2b · ElevenLabs — the other real voice, no Microsoft, no relay
+
+Use this if Azure's sign-up refuses you, which it does for some accounts with
+no remedy given (`AADSTS90123` is only "the identity provider denied the
+request"). It reaches a genuinely neural Czech voice with a great deal less
+ceremony, because **their API answers a browser directly** — it sends
+`access-control-allow-origin: *`, so there is nothing to deploy.
+
+**No Worker, no Node, no wrangler.** Three steps:
+
+1. Make a free account at [elevenlabs.io](https://elevenlabs.io), then
+   **Profile → API key** and copy it.
+2. Story teller → **ⓘ** → *Neuronové hlasy (ElevenLabs)* → paste the key →
+   **Načíst hlasy**. The app asks the account which voices it has and lists
+   them.
+3. Pick one for **♀** and one for **♂** → **Uložit a zkusit**. If you hear it,
+   it is saved.
+
+One voice is enough: the other sex then uses it too, and the badge names it
+honestly rather than pretending there are two readers.
+
+### Why the key can live in the phone here
+
+The Azure key cannot, because the relay is a public address and the key is the
+only thing guarding it. This key is different: it is held in **this phone's own
+storage**, is never written into the page, and does not travel when the app's
+URL is shared. Going straight from the phone is also the *safer* way round —
+see the warning below.
+
+### What it costs, and the one real catch
+
+| | |
+|---|---|
+| Free each month | ≈ 10,000 credits — a credit was formerly called a character |
+| A typical rules card | ~162 characters, measured on real cards |
+| So: cards per month | ~60 |
+| Past the allowance | a 429, and the app reads on in the phone's voice |
+| Concurrent requests, free | 2 on the quality model — the app asks for at most 2 |
+
+> **The catch: free-tier abuse detection.** ElevenLabs disables free-tier usage
+> when it sees requests from an address shared with other accounts — their help
+> page names VPNs, offices and mobile-carrier address pools, and says that
+> once an account is flagged "there is nothing we can do". This is exactly why
+> the app calls them from the **phone** rather than through a Cloudflare
+> Worker: a Worker's address is data-centre space shared with the whole
+> internet, which is the likeliest thing there is to be flagged. Even so, a
+> mobile network can share addresses. If it happens, the fix is their paid
+> Starter plan, which is immune to it.
+
+### What the app sends
+
+`POST https://api.elevenlabs.io/v1/text-to-speech/<voice>?output_format=mp3_24000_48`,
+key in the `xi-api-key` header, model `eleven_multilingual_v2` — the quality
+model, not Flash, because naturalness is the entire reason for this route.
+
+Two details that matter and are easy to get wrong:
+
+- **`language_code` is never sent.** The documentation says it "is not
+  supported for multilingual_v2 models", and sending it is a 400. The model
+  takes the Czech from the text.
+- **`previous_text` carries the clause before.** The app synthesises a clause
+  at a time and glues the clips together, and that parameter exists for
+  "concatenating together multiple generations" — it lets the voice keep its
+  intonation across the seam instead of restarting flat every clause.
+
+The Czech number fix applies here as it does everywhere: `2 pole` reaches the
+voice as *dvě pole*.
+
+### If ElevenLabs will not work
+
+| What it says | What it means |
+|---|---|
+| `klíč odmítnut` (401) | wrong key, or it was revoked |
+| `vyčerpaný limit` (429) | the month's credits are gone — or the free tier is flagged |
+| `účet nemá žádné hlasy` | the account has no voices at all; add one on their site |
+| nothing happens | no signal; the app falls back on its own |
+
+---
 
 ### If the relay will not work
 
