@@ -115,7 +115,7 @@ const gemini = {
           const it = ev.interaction;
           if (it.output_text) text = it.output_text;
           if (it.model) model = it.model;
-          usage = it.usage || null;
+          usage = it.usage || it.usage_metadata || ev.usage || null;
           done = true;
         } else if (ev.event_type === 'error' || ev.error) {
           throw tag('api', String((ev.error && ev.error.message) || 'the model reported an error').slice(0, 200));
@@ -124,13 +124,35 @@ const gemini = {
     } catch (err) { throw err.code ? err : classify(err); }
 
     if (!done && !text) throw tag('relay', 'the model sent no answer');
-    return {
-      text: text, model: model,
-      usage: { in: (usage && usage.input_tokens) || 0, cached: 0,
-               out: (usage && usage.output_tokens) || 0 }
-    };
+    return { text: text, model: model, usage: countTokens(usage) };
   }
 };
+
+/* The live API reported every count as zero, which means it does not put
+   them where the SDK's types said it would. Rather than guess a second set of
+   names — guessing one literal out of a library is what sent 'HIGH' over the
+   wire instead of 'high' — read every name the family plausibly uses, and
+   carry the object itself through as `raw`. The next real answer then says
+   what the shape is, at no extra cost and with no special diagnostic to run.
+   Drop `raw` once the right names are known. */
+function countTokens(u) {
+  const pick = (...names) => {
+    for (const n of names) {
+      const v = u && u[n];
+      if (typeof v === 'number') return v;
+    }
+    return 0;
+  };
+  return {
+    in: pick('input_tokens', 'prompt_tokens', 'prompt_token_count',
+             'input_token_count'),
+    cached: pick('cached_content_token_count', 'cached_tokens',
+                 'cache_read_input_tokens'),
+    out: pick('output_tokens', 'candidates_token_count', 'completion_tokens',
+              'output_token_count'),
+    raw: u || null
+  };
+}
 
 /* ---------- Anthropic ---------- */
 

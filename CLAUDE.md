@@ -104,6 +104,13 @@ setting** — Google AI Studio by default.
   out of a library, it is the **value** that has to be read, not the
   identifier — and a field only a live call can check is worth naming as such
   in a comment.
+- **Where a name had to be guessed once, read them all and keep the raw.**
+  The live API reported every token count as zero: the SDK's types said
+  `usage.input_tokens` and the wire evidently says something else. Guessing a
+  second set of names is how `'HIGH'` happened, so `countTokens()` accepts
+  every name the family plausibly uses and carries the object through as
+  `usage.raw`. The next real answer then says what the shape is, for nothing
+  and with no diagnostic to run. Drop `raw` once the names are known.
 - **Read the status; never ask an error what class it is.** Both SDKs threw a
   per-condition subclass (`AuthenticationError`, `RateLimitError`) rather than
   the base class their own docs name, so `instanceof ApiError` was false for
