@@ -615,6 +615,14 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   });
 
   await pg.click('nav button[data-v="vFind"]');
+  /* The feature was unfindable once: the bar was built only by typing or by
+     changing scope, so opening the view showed nothing and there was no state
+     in which you could see that asking existed at all. Entering the view has
+     to say so, before anything is typed. */
+  await pg.evaluate(() => { document.getElementById('q').value = ''; buildAskBar(); });
+  ok(/celou otázku|whole question/i.test(await pg.locator('#askBar').innerText()),
+    'opening the search view says an answer is possible, before anything is typed');
+
   await pg.fill('#q', 'Kolik karet se líže na začátku?');
   await pg.waitForTimeout(350);
   ok(/jednu hru|one game/i.test(await pg.locator('#askBar').innerText()),
@@ -668,6 +676,15 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok(/počasí/.test(no), 'it says what the rulebook would have had to state');
   ok((await pg.locator('#answer #askBgg2').count()) === 1,
     'the question is handed on to BGG instead');
+
+  /* switching language mid-question must not strand the bar in the old one */
+  await pg.click('#lEn');
+  await pg.waitForTimeout(250);
+  ok(/Answer from the rulebook|whole question|one game/i.test(
+      await pg.locator('#askBar').innerText()),
+    'switching language rebuilds the ask bar with it');
+  await pg.click('#lCs');
+  await pg.waitForTimeout(250);
 
   /* a citation is a way back into the rulebook, here as in the summary */
   await pg.fill('#q', 'Kolik karet se líže na začátku?');

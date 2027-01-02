@@ -162,6 +162,13 @@ setting** — Google AI Studio by default.
   not a thing to leave resting on a model following instructions.
   Searching stays first, free and keyless: it shows the page and the reader
   decides. Asking costs a tap and says so before it is tapped.
+  **A feature nobody can find is not shipped.** The bar was first built only
+  by typing or by changing scope, and rendered nothing at all below three
+  characters — so opening the search view showed no sign the feature existed,
+  and the owner reported exactly that. `showView('vFind')` and `paintLang()`
+  now build it too, and with an empty box it carries one dim line saying an
+  answer is possible. Offer nothing that cannot be pressed, but never leave a
+  state in which the feature is invisible.
 - **The summary cites, and the citation is checked.** Invariant 2 says cite or
   disclaim, and a page number nobody verifies is not a citation. The Worker's
   schema makes `page` required on every claim; `teachChecker()` in the app then
@@ -301,7 +308,7 @@ setting** — Google AI Studio by default.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 155 assertions.
+  the repo and runs both suites. 157 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with
