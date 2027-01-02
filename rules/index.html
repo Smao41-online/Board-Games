@@ -360,6 +360,8 @@ const T={
   teachOffline:'Tohle potřebuje připojení. Hotové shrnutí se čte i bez něj.',
   teachWorking:n=>'Čtu pravidla… '+n+' s',
   teachWorkLong:'U delších pravidel to je i minuta. Nech to běžet.',
+  askHint:'Hledání najde slovo a ukáže stránku. Chceš-li odpověď vlastními '+
+    'slovy, napiš celou otázku a vyber jednu hru.',
   askGo:b=>'Odpovědět z pravidel — '+b,
   askCost:'Tohle se ptá modelu a stojí to pár haléřů. Hledání výš je zdarma a ukáže ti stránku.',
   askNoRelay:'Odpovídání potřebuje relay — nastav ho v O aplikaci. Hledat můžeš i tak.',
@@ -503,6 +505,8 @@ const T={
     'without one.',
   teachWorking:n=>'Reading the rulebook… '+n+' s',
   teachWorkLong:'A long rulebook takes a minute or more. Let it run.',
+  askHint:'Searching finds the word and shows you the page. For an answer in '+
+    'plain words, type a whole question and pick one game.',
   askGo:b=>'Answer from the rulebook — '+b,
   askCost:'This one asks the model and costs a fraction of a penny. The search above is free and shows you the page.',
   askNoRelay:'Answering needs the relay — set it under About. Searching works without it.',
@@ -587,11 +591,12 @@ function paintLang(){
     const v=T[UI][n.dataset.t];
     if(typeof v==='string')n.innerHTML=v;
   });
-  $('q').placeholder=UI==='cs'?'např. poušť, clo, konec hry':'e.g. desert, toll, end of game';
+  $('q').placeholder=UI==='cs'
+    ? 'slovo, nebo celá otázka' : 'a word, or a whole question';
   $('canDo').innerHTML=t('canDo');
   $('howAdd').innerHTML=t('howAdd');
   $('storeNote').innerHTML=t('storeNote');
-  buildLib(); buildScope(); buildRead(); buildTeach(); storeInfo();
+  buildLib(); buildScope(); buildRead(); buildTeach(); buildAskBar(); storeInfo();
   if($('q').value)runSearch();
 }
 $('lCs').onclick=()=>{UI='cs';localStorage.setItem('rc.lang.v1',UI);paintLang();};
@@ -608,6 +613,7 @@ function showView(id){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
   scrollTo(0,0);
   if(id==='vSet')storeInfo();
+  if(id==='vFind')buildAskBar();
   if(id==='vTeach')buildTeach();
   if(id==='vRead'&&cur&&mode==='page')renderPage();
 }
@@ -1209,7 +1215,14 @@ function askedBefore(bk,q){
 function buildAskBar(){
   const bar=$('askBar'); if(!bar)return;
   const q=$('q').value.trim();
-  if(q.length<3){bar.innerHTML='';return;}
+  /* With nothing typed there is no button to offer — but saying nothing at
+     all is how the feature went unfound: it used to be invisible until you
+     had both typed a question and picked a game, so there was no state in
+     which you could see that asking was possible. One dim line fixes that
+     and promises nothing that cannot be pressed. */
+  if(q.length<3){
+    bar.innerHTML=shelf.length?`<div class="note dim">${t('askHint')}</div>`:'';
+    return;}
   if(!relayUrl()){
     bar.innerHTML=`<div class="note dim">${t('askNoRelay')}</div>`;return;}
   if(!scopeId){
