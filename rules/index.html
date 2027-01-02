@@ -1337,7 +1337,11 @@ function askCard(entry,bk){
       r.page?t('tBadElse')(r.page):t('tBad')}</span>`;
   };
   const cov=d.covered==='no'?'no':(d.covered==='partly'?'partly':'yes');
-  const parts=(d.answer||[]).filter(x=>x&&x.text);
+  /* On "no" nothing is shown that could be read as a rule, whatever came
+     back. The prompt asks for an empty answer and the model normally sends
+     one, but invariant 2 is not a thing to leave resting on a prompt: a model
+     that answers anyway must not get its answer onto the card. */
+  const parts=cov==='no'?[]:(d.answer||[]).filter(x=>x&&x.text);
 
   const head=cov==='no'
     ? `<div class="warn">${t('askNotCovered')}</div>`
