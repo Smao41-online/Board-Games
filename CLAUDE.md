@@ -148,6 +148,11 @@ setting** — Google AI Studio by default.
   it: a question about something no rulebook prints must come back with an
   empty answer and a BGG button, because a thin answer with a citation stapled
   to it is the failure mode that matters at a table.
+  **The card enforces it rather than trusting the prompt to.** `askCard()`
+  drops the answer list outright when `covered` is `no`, whatever came back, so
+  a model that refuses and then answers anyway cannot get the answer onto the
+  screen — and the suite's mock does exactly that, on purpose. Invariant 2 is
+  not a thing to leave resting on a model following instructions.
   Searching stays first, free and keyless: it shows the page and the reader
   decides. Asking costs a tap and says so before it is tapped.
 - **The summary cites, and the citation is checked.** Invariant 2 says cite or
@@ -289,7 +294,7 @@ setting** — Google AI Studio by default.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 154 assertions.
+  the repo and runs both suites. 155 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with

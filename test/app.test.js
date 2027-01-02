@@ -596,7 +596,10 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
     askCalls++; askedQ.push(sent.question);
     /* a question about something no rulebook prints: the honest answer is no */
     const out = /počasí|weather/i.test(sent.question)
-      ? { covered: 'no', short: 'Pravidla o tom nic neříkají.', answer: [],
+      /* a model that says "not covered" and then answers anyway: the card
+         must drop the answer, not print it under the refusal */
+      ? { covered: 'no', short: 'Pravidla o tom nic neříkají.',
+          answer: [{ text: 'Za deště se karavana pohybuje o jedno pole méně.', page: 1 }],
           missing: 'Pravidla neuvádějí žádné počasí ani jeho vliv na pohyb.' }
       : { covered: 'yes',
           short: 'Karavanu vede každý hráč přes poušť a prodává sůl ve městech.',
@@ -660,7 +663,8 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok(/v pravidlech to není|does not cover/i.test(no),
     'a question the rulebook does not answer is refused, in those words');
   ok((await pg.locator('#answer .tlist li').count()) === 0,
-    'and nothing is invented to fill the gap');
+    'and an answer sent anyway is dropped, not printed under the refusal');
+  ok(!/deště/.test(no), 'the invented rule reaches the card nowhere');
   ok(/počasí/.test(no), 'it says what the rulebook would have had to state');
   ok((await pg.locator('#answer #askBgg2').count()) === 1,
     'the question is handed on to BGG instead');
