@@ -113,7 +113,7 @@ export const teachTail = 'Teach me this game.';
 
 export const ASK_SCHEMA = {
   type: 'object',
-  required: ['covered', 'short', 'answer', 'missing'],
+  required: ['covered', 'short', 'answer', 'example', 'missing'],
   properties: {
     /* 'yes' the book answers it, 'partly' it answers some of it,
        'no' it does not answer it at all */
@@ -122,6 +122,19 @@ export const ASK_SCHEMA = {
     short: { type: 'string' },
     /* the whole answer, in parts, each carrying the page it was read on */
     answer: { type: 'array', items: step },
+    /* One worked example: the rule above applied to a made-up situation at the
+       table. This is the one field that is deliberately *not* in the book, and
+       the card labels it so. `page` is the page of the rule it illustrates, so
+       the reader can go and check the rule — not a claim that these words are
+       printed there. null when there is nothing to illustrate. */
+    example: {
+      type: ['object', 'null'],
+      required: ['text', 'page'],
+      properties: {
+        text: { type: 'string' },
+        page: { type: 'integer' }
+      }
+    },
     /* what the rulebook does not say about this; null when it says all of it */
     missing: { type: ['string', 'null'] }
   }
@@ -144,6 +157,16 @@ A rule that is implied by the rulebook is covered: if the book says a player dra
 "answer" is the answer itself, broken into parts, each part one step of the reasoning or one clause of the rule. Every part carries the page you actually read it on; if a part spans two pages, give the one where it starts. Never give a page you did not read it on. Quote the rulebook's own wording for the part that settles it, in the rulebook's language if the words are what matter, and say in your own words what it means.
 
 "short" is one sentence: the answer, directly. Someone is waiting with a card in their hand. Put the answer first, not the reasoning.
+
+"example" is one worked example, and it is the only part of your answer that is not in the rulebook: invent a small concrete situation at the table and walk the rule through it, with real numbers and named pieces. "You have six cards at the end of your turn, the limit is five, so you discard one of your choice." Two or three sentences at most.
+
+Three rules for it, and they matter more than the example being vivid:
+
+- It may only use rules you have already stated in "answer". If working the example needs a rule the book does not state — the order of two effects, what happens in a tie — then that rule is missing and the example must not invent it. Pick a simpler situation, or return null.
+- Numbers, limits, costs and names come from the rulebook, not from what is plausible. If the book does not print a hand limit, your example does not have one.
+- "page" is the page of the rule the example illustrates, so the reader can go and check that rule. You are not claiming your example's words are printed there.
+
+Return null for "example" whenever "covered" is "no", when the answer is a plain fact with nothing to work through, or when any honest example would need a rule the book does not give.
 
 Answer the question that was asked and not a larger one around it. Plain language. If the game has a term for something, use it and say what it means the first time. No advice on playing well, no flavour text, no restating the question back.`;
 

@@ -133,6 +133,14 @@ The search above it is still the first thing offered, and it is free, instant
 and needs no key: it finds the words and shows you the page so you read the
 rule yourself. Asking costs a tap, and the button says so before you press it.
 
+**It works an example too.** Where there is something to work through, the
+answer carries one short made-up situation at the table — real numbers, named
+pieces — showing the rule in use. That part is deliberately *not* from the
+rulebook and the card says so; its page link goes to the rule it illustrates,
+so you can check the rule rather than the example. It only uses rules the
+answer already gave you, and when working an example honestly would need a rule
+the book has not printed, you get no example instead of an invented one.
+
 **When the rulebook does not say, it says so.** That is the point of the
 feature rather than a caveat on it. A question the book does not settle comes
 back as *"V pravidlech to není. Radši ti to neřeknu, než abych si to

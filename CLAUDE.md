@@ -155,6 +155,19 @@ setting** — Google AI Studio by default.
   it: a question about something no rulebook prints must come back with an
   empty answer and a BGG button, because a thin answer with a citation stapled
   to it is the failure mode that matters at a table.
+  **An example is the one part that is knowingly not in the book, and it is
+  labelled, not checked.** The owner asked for a worked example in the answer,
+  which is a different kind of thing from everything else on the card: a made-up
+  situation at the table with real numbers, to show the rule working. It cannot
+  be run through `teachChecker()` — its words were never printed, so an honest
+  example would be flagged every time — so it is not, and it carries a plain
+  page chip to the rule it illustrates, with a line saying it is an
+  illustration and not text from the rulebook. It is kept honest from the other
+  end instead: the prompt may use only rules already stated in the answer, must
+  take every number from the book, and must return `null` rather than invent the
+  rule that working the example would need. The card drops it outright on
+  `covered: no`, for the same reason it drops the answer — an example is an
+  invented rule in softer clothing — and the suite plants one there to prove it.
   **The card enforces it rather than trusting the prompt to.** `askCard()`
   drops the answer list outright when `covered` is `no`, whatever came back, so
   a model that refuses and then answers anyway cannot get the answer onto the
@@ -308,7 +321,7 @@ setting** — Google AI Studio by default.
 ## Testing
 
 - `bash test/run.sh` does all of it: syntax, generates the rulebooks, serves
-  the repo and runs both suites. 157 assertions.
+  the repo and runs both suites. 164 assertions.
 - Syntax: extract `<script>…</script>` to a .js file and `node --check` it;
   same for `pdftext.js` and `sw.js`.
 - `pdftext.js` runs in node: `require('./rules/vendor/pdf.min.js')` with

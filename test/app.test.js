@@ -600,11 +600,18 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
          must drop the answer, not print it under the refusal */
       ? { covered: 'no', short: 'Pravidla o tom nic neříkají.',
           answer: [{ text: 'Za deště se karavana pohybuje o jedno pole méně.', page: 1 }],
+          /* an example on a refusal is the same invented rule in softer
+             clothing, so the card must drop this too */
+          example: { text: 'Prší, takže jdeš o pole míň.', page: 1 },
           missing: 'Pravidla neuvádějí žádné počasí ani jeho vliv na pohyb.' }
       : { covered: 'yes',
           short: 'Karavanu vede každý hráč přes poušť a prodává sůl ve městech.',
           /* an honest paraphrase of the fixture's own page 1, so the check passes */
           answer: [{ text: 'Hráč vede karavanu přes poušť a prodává sůl ve městech.', page: 1 }],
+          /* invented prose on purpose: an example is an illustration, so it
+             must NOT be put through the citation check and must not be
+             counted among the cited pages */
+          example: { text: 'Dojedeš do Siwy se třemi kostkami soli a prodáš dvě.', page: 1 },
           missing: null };
     await r.fulfill({ status: 200, contentType: 'application/x-ndjson',
       body: JSON.stringify({ t: 'tick', s: 1 }) + '\n' +
@@ -649,6 +656,16 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok((await pg.locator('#answer .cite').count()) >= 1, 'the answer carries the page it came from');
   ok(/opravdu jsou|really carry/.test(ans), 'and that page was checked against the book');
 
+  /* the worked example */
+  ok((await pg.locator('#answer .aex').count()) === 1, 'a worked example is shown');
+  ok(/Siwy/.test(ans), 'with the situation the model made up');
+  ok(/ukázka|shows how/i.test(ans),
+    'labelled as an illustration, not as text from the rulebook');
+  ok((await pg.locator('#answer .aex .cite.warnx').count()) === 0,
+    'and never flagged as a bad citation, which invented prose always would be');
+  ok(/1 z 1|1 of 1/.test(ans),
+    'the example is not counted among the cited pages — only the real claim is');
+
   /* asked twice is asked once */
   await pg.click('#askGo');
   await pg.waitForTimeout(500);
@@ -663,9 +680,14 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   await pg.fill('#q', 'Jak počasí ovlivňuje pohyb karavany?');
   await pg.waitForTimeout(350);
   await pg.click('#askGo');
-  await pg.waitForSelector('#answer .card', { timeout: 30000 });
-  await pg.waitForFunction(() => /nen\u00ed|not cover/i.test(
-    document.getElementById('answer').innerText), null, { timeout: 15000 });
+  /* Wait for THIS question's card, not for words that could be in the last
+     one: a looser wait here matched the previous answer the moment the
+     example note was added, because that note contains "není" too, and every
+     assertion below then ran against the wrong card and failed. */
+  await pg.waitForFunction(q => {
+    const n = document.querySelector('#answer .aq');
+    return n && n.textContent.trim() === q;
+  }, 'Jak počasí ovlivňuje pohyb karavany?', { timeout: 30000 });
   const no = await pg.locator('#answer').innerText();
   console.log('   ' + no.replace(/\n/g, ' | ').slice(0, 130) + '…');
   ok(/v pravidlech to není|does not cover/i.test(no),
@@ -673,6 +695,9 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
   ok((await pg.locator('#answer .tlist li').count()) === 0,
     'and an answer sent anyway is dropped, not printed under the refusal');
   ok(!/deště/.test(no), 'the invented rule reaches the card nowhere');
+  ok((await pg.locator('#answer .aex').count()) === 0,
+    'and no example either: an example on a refusal is the same rule in softer clothing');
+  ok(!/Prší/.test(no), 'so its wording never reaches the card');
   ok(/počasí/.test(no), 'it says what the rulebook would have had to state');
   ok((await pg.locator('#answer #askBgg2').count()) === 1,
     'the question is handed on to BGG instead');
