@@ -103,6 +103,22 @@ a wire-format mistake, and worth running once after any change to the request
 body in `providers.js`. No stub can catch those: a stub is written from the
 same reading of the API that the bug came from.
 
+The same, for a question rather than a summary — this is the one to run
+after changing anything in the ask path, because `mode` decides a different
+prompt and a different schema and neither is exercised by the check above:
+
+```bash
+curl -s -X POST -H 'Origin: https://smao41-online.github.io' \
+  -H 'Content-Type: application/json' \
+  --data "$(node -e "const t='Hrac vede karavanu pres poust a prodava sul ve mestech. '.repeat(10);console.log(JSON.stringify({lang:'cs',title:'Test',mode:'ask',question:'Co dela hrac ve svem tahu?',pages:[{n:1,text:t}]}))")" \
+  https://rules-coach-teach.<your-subdomain>.workers.dev
+```
+
+The `done` line should carry an `ask` object with `covered`, `short`,
+`answer` and `missing` — not a `teach` object. A `teach` object means the
+deployed Worker predates the ask mode and ignored `mode`, which also means it
+just wrote a whole summary for nothing.
+
 ### Why there are no SDKs
 
 Both providers are plain `fetch`. The official SDKs were tried first and were
